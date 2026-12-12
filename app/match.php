@@ -1,0 +1,186 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * The business core. One delivery function, used by every path:
+ * first run, retry, resend. No second copy of the logic anywhere.
+ */
+
+/* ------------------------------------------------------------
+ * Reading a PO
+ * ---------------------------------------------------------- */
+
+function extract_fields(string $text): array
+{
+    $po = null;
+    $vendor = null;
+
+    $poPattern = (string) setting('po_pattern', '');
+    $vendorPattern = (string) setting('vendor_pattern', '');
+
+    if ($poPattern !== '' && @preg_match($poPattern, $text, $m)) {
+        $po = normalise_code($m[1]);
+    }
+    if ($vendorPattern !== '' && @preg_match($vendorPattern, $text, $m)) {
+        $vendor = normalise_code($m[1]);
+    }
+
+    return ['po_no' => $po, 'vendor_code' => $vendor];
+}
+
+function normalise_code(string $value): string
+{
+    return strtoupper(trim($value, " \t\n\r\0\x0B:;.,#"));
+}
+
+function find_vendor(?string $code): ?array
+{
+    if ($code === null || $code === '') {
+        return null;
+    }
+    $stmt = getDB()->prepare('SELECT * FROM vendors WHERE UPPER(code) = ? LIMIT 1');
+    $stmt->execute([normalise_code($code)]);
+    return $stmt->fetch() ?: null;
+}
+
+/* ------------------------------------------------------------
+ * The one delivery function
+ * ---------------------------------------------------------- */
+
+function deliver(int $poId, bool $force = false): array
+{
+    $pdo = getDB();
+
+    $stmt = $pdo->prepare(
+        'SELECT p.*, v.code AS v_code, v.name AS v_name, v.email AS v_email, v.is_active AS v_active
+           FROM pos p
+      LEFT JOIN vendors v ON v.id = p.vendor_id
+          WHERE p.id = ?'
+    );
+    $stmt->execute([$poId]);
+    $po = $stmt->fetch();
+
+    if (!$po) {
+        return ['ok' => false, 'status' => 'missing', 'detail' => 'PO not found'];
+    }
+    if ($po['status'] === 'sent' && !$force) {
+        return ['ok' => true, 'status' => 'sent', 'detail' => 'Already delivered'];
+    }
+    if (!$po['vendor_id']) {
+        return record_outcome($po, 'unmatched', 'No vendor matched to this PO');
+    }
+    if (!filter_var((string) $po['v_email'], FILTER_VALIDATE_EMAIL)) {
+        return record_outcome($po, 'failed', 'Vendor email is not valid: ' . $po['v_email']);
+    }
+    if ((int) $po['v_active'] !== 1) {
+        return record_outcome($po, 'failed', 'Vendor is inactive: ' . $po['v_code']);
+    }
+    if (!is_file(BGT_ROOT . '/storage/pos/' . $po['file_path']) && !is_file($po['file_path'])) {
+        return record_outcome($po, 'failed', 'Source PDF is missing');
+    }
+
+    $path = is_file($po['file_path']) ? $po['file_path'] : BGT_ROOT . '/storage/pos/' . $po['file_path'];
+
+    $pdo->prepare('UPDATE pos SET status = ?, attempts = attempts + 1 WHERE id = ?')
+        ->execute(['sending', $poId]);
+
+    $html = po_email_html($po, (string) $po['v_name']);
+    $subject = 'Purchase Order ' . ($po['po_no'] ?: ('#' . $poId));
+
+    $result = send_mail(
+        (string) $po['v_email'],
+        (string) $po['v_name'],
+        $subject,
+        $html,
+        [[
+            'name' => ($po['po_no'] ?: 'purchase-order') . '.pdf',
+            'path' => $path,
+            'mime' => 'application/pdf',
+        ]]
+    );
+
+    return record_outcome($po, $result['ok'] ? 'sent' : 'failed', $result['detail']);
+}
+
+function record_outcome(array $po, string $status, string $detail): array
+{
+    $pdo = getDB();
+
+    $pdo->prepare(
+        'UPDATE pos
+            SET status = ?, last_error = ?, sent_at = ?
+          WHERE id = ?'
+    )->execute([
+        $status,
+        $status === 'sent' ? null : $detail,
+        $status === 'sent' ? date('Y-m-d H:i:s') : null,
+        $po['id'],
+    ]);
+
+    $pdo->prepare(
+        'INSERT INTO deliveries (po_id, vendor_id, email, status, detail) VALUES (?, ?, ?, ?, ?)'
+    )->execute([$po['id'], $po['vendor_id'], $po['v_email'] ?? null, $status, $detail]);
+
+    return ['ok' => $status === 'sent', 'status' => $status, 'detail' => $detail];
+}
+
+/* ------------------------------------------------------------
+ * Batch operations — thin wrappers, never new logic
+ * ---------------------------------------------------------- */
+
+function deliver_batch(int $batchId, string $mode = 'pending'): array
+{
+    $where = $mode === 'failed' ? "status = 'failed'" : "status = 'pending'";
+
+    $stmt = getDB()->prepare("SELECT id FROM pos WHERE batch_id = ? AND $where ORDER BY id");
+    $stmt->execute([$batchId]);
+
+    $tally = ['sent' => 0, 'failed' => 0, 'blocked' => 0];
+
+    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        $outcome = deliver((int) $id);
+        if ($outcome['status'] === 'sent') {
+            $tally['sent']++;
+        } elseif ($outcome['status'] === 'failed') {
+            $tally['failed']++;
+        } else {
+            $tally['blocked']++;
+        }
+    }
+
+    return $tally;
+}
+
+function batch_stats(int $batchId): array
+{
+    $stmt = getDB()->prepare('SELECT status, COUNT(*) AS n FROM pos WHERE batch_id = ? GROUP BY status');
+    $stmt->execute([$batchId]);
+
+    $stats = ['pending' => 0, 'unmatched' => 0, 'sending' => 0, 'sent' => 0, 'failed' => 0, 'total' => 0];
+    foreach ($stmt->fetchAll() as $row) {
+        $stats[$row['status']] = (int) $row['n'];
+        $stats['total'] += (int) $row['n'];
+    }
+    return $stats;
+}
+
+/* ------------------------------------------------------------
+ * Email content
+ * ---------------------------------------------------------- */
+
+function po_email_html(array $po, string $vendorName): string
+{
+    $from = setting('mail_from_name', 'BGT Procurement');
+    $poNo = h($po['po_no'] ?: ('#' . $po['id']));
+
+    return "<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1c2434\">"
+        . "<p>Dear " . h($vendorName) . ",</p>"
+        . "<p>Please find attached purchase order <strong>" . $poNo . "</strong>.</p>"
+        . "<p>This document is addressed to your company only. If you received it in error, "
+        . "please delete it and notify us immediately.</p>"
+        . "<p>Kind regards,<br>" . h($from) . "</p>"
+        . "<hr style=\"border:none;border-top:1px solid #dfe4ee\">"
+        . "<p style=\"font-size:11px;color:#69707d\">Reference: " . $poNo
+        . " &middot; Automated delivery, do not reply to the sending mailbox.</p>"
+        . "</div>";
+}

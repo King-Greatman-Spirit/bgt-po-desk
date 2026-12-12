@@ -1,0 +1,170 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Mail delivery.
+ *
+ * Two drivers, one interface:
+ *   log  — writes a complete .eml to storage/outbox (demo / proof of content)
+ *   smtp — speaks SMTP directly, no library, no composer
+ *
+ * send_mail() always returns ['ok' => bool, 'detail' => string]. Nothing throws,
+ * so a bad vendor address can never break a batch run.
+ */
+
+function send_mail(string $toEmail, string $toName, string $subject, string $html, array $attachments = []): array
+{
+    $driver = setting('mail_driver', 'log');
+
+    if ($driver === 'smtp') {
+        return smtp_send_mail($toEmail, $toName, $subject, $html, $attachments);
+    }
+
+    return log_send_mail($toEmail, $toName, $subject, $html, $attachments);
+}
+
+/* ------------------------------------------------------------
+ * Driver: log
+ * ---------------------------------------------------------- */
+
+function log_send_mail(string $toEmail, string $toName, string $subject, string $html, array $attachments): array
+{
+    $dir = BGT_STORAGE . '/outbox/' . date('Y-m-d');
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true)) {
+        return ['ok' => false, 'detail' => 'Could not create outbox folder'];
+    }
+
+    $eml = build_eml($toEmail, $toName, $subject, $html, $attachments);
+    $safe = preg_replace('/[^a-z0-9]+/i', '-', $toEmail) ?? 'recipient';
+    $unique = substr(bin2hex(random_bytes(4)), 0, 8);
+    $file = $dir . '/' . date('His') . '-' . $unique . '-' . strtolower($safe) . '.eml';
+
+    if (@file_put_contents($file, $eml) === false) {
+        return ['ok' => false, 'detail' => 'Could not write outbox file'];
+    }
+
+    return ['ok' => true, 'detail' => 'Demo mode: written to storage/outbox/' . basename($dir) . '/' . basename($file)];
+}
+
+function build_eml(string $toEmail, string $toName, string $subject, string $html, array $attachments): string
+{
+    $boundary = 'bgt_' . bin2hex(random_bytes(8));
+    $from = setting('mail_from', 'purchase.orders@bgt.example');
+    $fromName = setting('mail_from_name', 'BGT Procurement');
+
+    $head = [
+        'From: ' . mb_encode_mimeheader($fromName) . ' <' . $from . '>',
+        'To: ' . mb_encode_mimeheader($toName) . ' <' . $toEmail . '>',
+        'Subject: ' . mb_encode_mimeheader($subject),
+        'Date: ' . date('r'),
+        'MIME-Version: 1.0',
+        'Content-Type: multipart/mixed; boundary="' . $boundary . '"',
+    ];
+
+    $body = "\r\n--$boundary\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+        . chunk_split(base64_encode($html));
+
+    foreach ($attachments as $file) {
+        $bytes = @file_get_contents($file['path']);
+        if ($bytes === false) {
+            continue;
+        }
+        $body .= "\r\n--$boundary\r\n"
+            . 'Content-Type: ' . ($file['mime'] ?? 'application/octet-stream') . "\r\n"
+            . 'Content-Disposition: attachment; filename="' . ($file['name'] ?? 'attachment') . "\"\r\n"
+            . "Content-Transfer-Encoding: base64\r\n\r\n"
+            . chunk_split(base64_encode($bytes));
+    }
+
+    $body .= "\r\n--$boundary--\r\n";
+
+    return implode("\r\n", $head) . "\r\n" . $body;
+}
+
+/* ------------------------------------------------------------
+ * Driver: smtp
+ * ---------------------------------------------------------- */
+
+function smtp_send_mail(string $toEmail, string $toName, string $subject, string $html, array $attachments): array
+{
+    $host = (string) setting('smtp_host', '');
+    $port = (int) setting('smtp_port', '587');
+    $secure = (string) setting('smtp_secure', 'tls');
+    $user = (string) setting('smtp_user', '');
+    $pass = (string) setting('smtp_pass', '');
+    $from = (string) setting('mail_from', '');
+
+    if ($host === '' || $from === '') {
+        return ['ok' => false, 'detail' => 'SMTP is not configured'];
+    }
+
+    try {
+        $remote = ($secure === 'ssl' ? 'ssl://' : 'tcp://') . $host . ':' . $port;
+        $fp = @stream_socket_client($remote, $errno, $errstr, 20);
+        if (!$fp) {
+            return ['ok' => false, 'detail' => "Connect failed: $errstr ($errno)"];
+        }
+        stream_set_timeout($fp, 20);
+
+        if (smtp_expect($fp, [220]) === null) {
+            return ['ok' => false, 'detail' => 'Server did not greet'];
+        }
+        smtp_cmd($fp, 'EHLO bgt-local', [250]);
+
+        if ($secure === 'tls') {
+            smtp_cmd($fp, 'STARTTLS', [220]);
+            if (!stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
+                return ['ok' => false, 'detail' => 'TLS negotiation failed'];
+            }
+            smtp_cmd($fp, 'EHLO bgt-local', [250]);
+        }
+
+        if ($user !== '') {
+            smtp_cmd($fp, 'AUTH LOGIN', [334]);
+            smtp_cmd($fp, base64_encode($user), [334]);
+            smtp_cmd($fp, base64_encode($pass), [235]);
+        }
+
+        smtp_cmd($fp, 'MAIL FROM:<' . $from . '>', [250]);
+        smtp_cmd($fp, 'RCPT TO:<' . $toEmail . '>', [250, 251]);
+        smtp_cmd($fp, 'DATA', [354]);
+
+        $message = build_eml($toEmail, $toName, $subject, $html, $attachments);
+        $message = preg_replace('/^\./m', '..', $message) ?? $message;
+        fwrite($fp, $message . "\r\n.\r\n");
+        $reply = smtp_expect($fp, [250]);
+        if ($reply === null) {
+            return ['ok' => false, 'detail' => 'Message rejected'];
+        }
+
+        smtp_cmd($fp, 'QUIT', [221]);
+        fclose($fp);
+
+        return ['ok' => true, 'detail' => 'Sent through ' . $host];
+    } catch (Throwable $e) {
+        return ['ok' => false, 'detail' => 'SMTP error: ' . $e->getMessage()];
+    }
+}
+
+function smtp_cmd($fp, string $command, array $codes): string
+{
+    fwrite($fp, $command . "\r\n");
+    $reply = smtp_expect($fp, $codes);
+    if ($reply === null) {
+        throw new RuntimeException('Unexpected reply to ' . strtok($command, ' '));
+    }
+    return $reply;
+}
+
+function smtp_expect($fp, array $codes): ?string
+{
+    $out = '';
+    while (($line = fgets($fp, 1024)) !== false) {
+        $out .= $line;
+        $code = (int) substr($line, 0, 3);
+        if (strlen($line) < 4 || $line[3] !== '-') {
+            return in_array($code, $codes, true) ? $out : null;
+        }
+    }
+    return null;
+}

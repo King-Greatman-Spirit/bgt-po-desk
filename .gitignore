@@ -1,0 +1,12 @@
+# Runtime data — never commit
+storage/bgt.sqlite
+storage/bgt.sqlite-wal
+storage/bgt.sqlite-shm
+storage/pos/
+storage/outbox/
+storage/tmp/
+
+# OS / editor noise
+Thumbs.db
+desktop.ini
+*.log
