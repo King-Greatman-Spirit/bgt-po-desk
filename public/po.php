@@ -28,7 +28,7 @@ $deliveries = $stmt->fetchAll();
 $path = BGT_ROOT . '/storage/pos/' . $po['file_path'];
 $text = is_file($path) ? trim(pdf_text($path)) : '';
 
-page_start('PO · ' . ($po['po_no'] ?: ('#' . $po['id'])), 'dashboard');
+page_start('PO · ' . ($po['po_no'] ?: ('#' . $po['id'])), 'dashboard', 'po');
 ?>
 
 <div class="row">

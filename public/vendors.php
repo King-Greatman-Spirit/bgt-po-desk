@@ -101,7 +101,7 @@ if ($search !== '') {
 }
 $vendors = $stmt->fetchAll();
 
-page_start('Vendors', 'vendors');
+page_start('Vendors', 'vendors', 'vendors');
 ?>
 
 <div class="grid-2">

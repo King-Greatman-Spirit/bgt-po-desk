@@ -121,12 +121,13 @@ function setting_set(string $key, string $value): void
  * Layout
  * ---------------------------------------------------------- */
 
-function page_start(string $title, string $active = ''): void
+function page_start(string $title, string $active = '', string $helpKey = ''): void
 {
     $nav = [
         'dashboard' => ['index.php',  'Overview'],
         'batch'     => ['batch-new.php', 'New batch'],
         'vendors'   => ['vendors.php', 'Vendors'],
+        'help'      => ['help.php', 'Help & guide'],
     ];
     $user = current_user();
     ?><!doctype html>
@@ -161,6 +162,9 @@ function page_start(string $title, string $active = ''): void
     <main class="main">
         <header class="top">
             <h1><?= h($title) ?></h1>
+            <?php if ($helpKey !== ''): ?>
+                <a class="help-link" href="help.php#<?= h($helpKey) ?>">What is this? →</a>
+            <?php endif; ?>
         </header>
         <div class="wrap">
             <?php foreach (take_flashes() as $f): ?>

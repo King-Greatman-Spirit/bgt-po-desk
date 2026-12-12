@@ -19,6 +19,7 @@ BGT/
 │   ├── batch-new.php    upload + match preview
 │   ├── batch.php        batch status, send, retry, export
 │   ├── po.php           one PO: details, history, extracted text
+│   ├── help.php         in-app help centre (what every screen does)
 │   ├── download.php     PDF and CSV delivery log
 │   └── assets/          stylesheet, script, BGT logo
 ├── app/             ← not web-exposed
@@ -73,6 +74,14 @@ Run `php seed.php` at any time to return the demo to a clean state.
 Log in → **Batch 2026-041** → **Send remaining (73)** → watch 71 deliver, 2 fail → open **Vendors**, fix `BGT-V0031` → back to the batch → **Retry failed (2)** → 2 recovered.
 
 That arc — *fail, fix, retry, recover* — is the thing Power Automate could not do. Full script in [`docs/GUIDE.md`](docs/GUIDE.md).
+
+## Where to read what
+
+The app explains itself. Click **Help & guide** in the sidebar — every screen is documented in the same shape:
+
+**What it is → what you do there → a worked example.**
+
+Every screen also has a **"What is this? →"** link in its top-right corner that jumps to that exact section.
 
 ---
 

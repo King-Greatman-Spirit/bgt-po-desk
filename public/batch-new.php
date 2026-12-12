@@ -191,7 +191,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
 
 $vendors = $pdo->query('SELECT id, code, name, email FROM vendors WHERE is_active = 1 ORDER BY code')->fetchAll();
 
-page_start('New batch', 'batch');
+page_start('New batch', 'batch', 'new-batch');
 
 if ($draft && isset($_GET['preview'])):
     $rows = $draft['rows'];

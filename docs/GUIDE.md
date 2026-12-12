@@ -2,6 +2,10 @@
 
 Operator guide and demo script. Keep this open while you present.
 
+> **Shortcut:** the app has its own help centre at **Help & guide** in the sidebar (`help.php`).
+> It explains every screen with a worked example, and each screen has a **"What is this? →"** link
+> that jumps straight to the right section. This file is the presenter's version.
+
 ---
 
 ## Before you start

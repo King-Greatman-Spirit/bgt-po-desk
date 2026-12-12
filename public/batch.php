@@ -68,7 +68,7 @@ $pos = $stmt->fetchAll();
 
 $pct = $stats['total'] ? (int) round($stats['sent'] / $stats['total'] * 100) : 0;
 
-page_start('Batch · ' . $batch['label'], 'dashboard');
+page_start('Batch · ' . $batch['label'], 'dashboard', 'batch');
 ?>
 
 <div class="card">

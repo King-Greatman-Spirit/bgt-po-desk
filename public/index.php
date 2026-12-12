@@ -29,7 +29,7 @@ $recent = $pdo->query(
       LIMIT 8"
 )->fetchAll();
 
-page_start('Overview', 'dashboard');
+page_start('Overview', 'dashboard', 'overview');
 ?>
 
 <?php if (setting('mail_driver') === 'log'): ?>
