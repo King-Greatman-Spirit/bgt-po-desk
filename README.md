@@ -20,8 +20,9 @@ BGT/
 │   ├── batch.php        batch status, send, retry, export
 │   ├── po.php           one PO: details, history, extracted text
 │   ├── help.php         in-app help centre (what every screen does)
+│   ├── settings.php     mail, reading, account
 │   ├── download.php     PDF and CSV delivery log
-│   └── assets/          stylesheet, script, BGT logo
+│   └── assets/          stylesheet, script, BGT logo, help audio
 ├── app/             ← not web-exposed
 │   ├── bootstrap.php    config, helpers, layout
 │   ├── db.php           SQLite schema + settings
@@ -35,7 +36,10 @@ BGT/
 │   └── outbox/          demo-mode emails (.eml, open in any mail client)
 ├── docs/
 │   ├── po-foundation.md how POs work worldwide (the context document)
-│   └── GUIDE.md         how to run the demo and use every screen
+│   ├── FLOW.md          does it solve it + program officer runbook
+│   ├── GUIDE.md         how to run the demo and use every screen
+│   ├── vendors-template.csv
+│   └── manifest-template.csv
 ├── seed.php         reset + create the demo company
 └── README.md        this file
 ```
@@ -130,19 +134,20 @@ Copy the folder, point the domain at `public/`, ensure PHP 8.2+ with `pdo_sqlite
 
 ## Going live — checklist
 
-1. Change the admin password (`seed.php` creates the demo one).
-2. Set `mail_driver` to `smtp` and fill `smtp_*` + `mail_from` in the `settings` table.
+1. Open **Settings** and change the admin password.
+2. In **Settings → Email delivery**, set the sender address and switch to **Live SMTP**, fill the server details, and press **Send test**.
 3. Configure SPF/DKIM on the sending domain, or deliver through Microsoft Graph from the company mailbox.
-4. Load the real vendor master (CSV: `code, name, email`).
-5. Set `pdftotext_bin` if `pdftotext` is not on the server (optional — there is a PHP fallback).
-6. Serve over HTTPS.
-7. Keep `storage/` out of the web root and include it in backups.
+4. Load the real vendor master (Vendors → CSV: `code, name, email`; template in `docs/`).
+5. In **Settings → Document reading**, tune the PO / vendor patterns against a real redacted PO using the try-it box.
+6. Install Tesseract + pdftoppm on the server if scanned POs are expected (Settings shows whether OCR is available).
+7. Serve over HTTPS.
+8. Keep `storage/` out of the web root and include it in backups.
 
 ---
 
 ## Honest limits
 
-- **Scanned PDFs need OCR.** A scanned PO returns no text, so it lands in `unmatched`. That is deliberate: the system refuses to guess a vendor from a document it cannot read.
+- **Scanned PDFs need OCR.** When Tesseract and pdftoppm are installed, the app reads scans automatically (Settings shows whether OCR is available). Without them, a scanned PO returns no text and lands in `unmatched`. That is deliberate: the system refuses to guess a vendor from a document it cannot read.
 - **Email can still be forwarded.** This narrows the leak from *every vendor* to *the intended vendor*. It does not seal the channel. A vendor portal is the permanent fix (phase 2).
 - **Sending is synchronous.** 75 emails in one request is fine for SMTP; at 500+ move the send loop to a CLI worker.
 - **No amendments/cancellations yet.** A revised PO would need a revision field before this is production-safe for variation-heavy suppliers.

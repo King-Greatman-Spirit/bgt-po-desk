@@ -103,6 +103,10 @@ function install_defaults(PDO $pdo): void
         'smtp_user'     => '',
         'smtp_pass'     => '',
         'pdftotext_bin' => detect_pdftotext(),
+        'tesseract_bin' => '',
+        'pdftoppm_bin'  => '',
+        'ocr_max_pages' => '3',
+        'demo_hint'     => '1',
         'vendor_pattern'=> '/(?:VENDOR|SUPPLIER)\s*(?:CODE|NO\.?|NUMBER|ID|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{2,19})/i',
         'po_pattern'    => '/\b(?:PO|P\.O\.|PURCHASE\s*ORDER)\s*(?:NO\.?|NUMBER|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/.]{2,24})/i',
     ];

@@ -163,18 +163,16 @@ Open **New batch**, upload a PO, show the preview, and point at the unmatched ro
 
 ## Changing settings
 
-Settings live in the `settings` table inside `storage/bgt.sqlite`. The ones that matter:
+Use **Settings** in the sidebar:
 
-| Key | Purpose |
+| Section | What you can change |
 |---|---|
-| `mail_driver` | `log` (demo) or `smtp` (live) |
-| `mail_from`, `mail_from_name` | sender identity |
-| `smtp_host`, `smtp_port`, `smtp_secure`, `smtp_user`, `smtp_pass` | SMTP connection |
-| `pdftotext_bin` | path to `pdftotext`, blank = use PHP fallback |
-| `vendor_pattern` | regex used to find the vendor code on the page |
-| `po_pattern` | regex used to find the PO number |
+| Email delivery | Demo (outbox) or live SMTP, sender address, server details, send a test email |
+| Document reading | pdftotext, Tesseract / pdftoppm for OCR, OCR page limit, PO and vendor patterns (with a try-it box) |
+| Account | Your password |
+| Login page | Whether the demo credentials are shown |
 
-The two regexes are the tuning knobs for real documents. When procurement sends you a redacted sample, adjust them there — not in code.
+The underlying values live in the `settings` table inside `storage/bgt.sqlite`. The two regex patterns are the tuning knobs for real documents: paste a redacted PO's text into the try-it box and adjust until it finds the right PO number and vendor code.
 
 ---
 

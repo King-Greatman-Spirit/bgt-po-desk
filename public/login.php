@@ -51,11 +51,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <button class="btn btn-primary" type="submit">Sign in</button>
         </form>
 
-        <div class="demo-creds">
-            <strong>Demo account</strong><br>
-            admin@bgt.local<br>
-            BgtDemo!2026
-        </div>
+        <?php if (setting('demo_hint', '1') === '1'): ?>
+            <div class="demo-creds">
+                <strong>Demo account</strong><br>
+                admin@bgt.local<br>
+                BgtDemo!2026
+            </div>
+        <?php endif; ?>
     </div>
 </body>
 </html>

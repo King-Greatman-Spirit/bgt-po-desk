@@ -128,6 +128,7 @@ function page_start(string $title, string $active = '', string $helpKey = ''): v
         'batch'     => ['batch-new.php', 'New batch'],
         'vendors'   => ['vendors.php', 'Vendors'],
         'help'      => ['help.php', 'Help & guide'],
+        'settings'  => ['settings.php', 'Settings'],
     ];
     $user = current_user();
     ?><!doctype html>

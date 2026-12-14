@@ -12,20 +12,69 @@ declare(strict_types=1);
 
 function extract_fields(string $text): array
 {
-    $po = null;
-    $vendor = null;
-
     $poPattern = (string) setting('po_pattern', '');
     $vendorPattern = (string) setting('vendor_pattern', '');
 
-    if ($poPattern !== '' && @preg_match($poPattern, $text, $m)) {
-        $po = normalise_code($m[1]);
+    $poNos = [];
+    $codes = [];
+
+    if ($poPattern !== '' && @preg_match_all($poPattern, $text, $m)) {
+        foreach ($m[1] as $raw) {
+            $poNos[] = normalise_code($raw);
+        }
     }
-    if ($vendorPattern !== '' && @preg_match($vendorPattern, $text, $m)) {
-        $vendor = normalise_code($m[1]);
+    if ($vendorPattern !== '' && @preg_match_all($vendorPattern, $text, $m)) {
+        foreach ($m[1] as $raw) {
+            $codes[] = normalise_code($raw);
+        }
     }
 
-    return ['po_no' => $po, 'vendor_code' => $vendor];
+    return [
+        'po_nos'       => array_values(array_unique(array_filter($poNos))),
+        'vendor_codes' => array_values(array_unique(array_filter($codes))),
+    ];
+}
+
+/**
+ * Split a filename into candidate codes: "PO-2026-0417 BGT-V0012.pdf"
+ * yields PO-2026-0417, BGT-V0012, PO, 2026, 0417...
+ */
+function tokens_from_filename(string $name): array
+{
+    $base = pathinfo($name, PATHINFO_FILENAME);
+    $tokens = preg_split('/[^A-Za-z0-9]+/', $base) ?: [];
+
+    $out = [];
+    foreach ($tokens as $token) {
+        $token = normalise_code($token);
+        if (strlen($token) >= 3) {
+            $out[] = $token;
+        }
+    }
+
+    /* Also keep the whole name with separators normalised to dashes. */
+    $whole = normalise_code(preg_replace('/[^A-Za-z0-9]+/', '-', $base) ?? $base);
+    if ($whole !== '') {
+        array_unshift($out, $whole);
+    }
+
+    return array_values(array_unique($out));
+}
+
+/**
+ * First candidate that exists in the vendor master, preferring the ones
+ * given earlier in the list. Returns [vendor|null, code|null].
+ */
+function resolve_vendor(array $codes): array
+{
+    foreach ($codes as $code) {
+        $vendor = find_vendor($code);
+        if ($vendor !== null) {
+            return [$vendor, $code];
+        }
+    }
+
+    return [null, $codes[0] ?? null];
 }
 
 function normalise_code(string $value): string

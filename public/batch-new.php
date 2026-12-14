@@ -72,39 +72,72 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'analy
             continue;
         }
 
-        $text = pdf_text($target);
+        $read = pdf_extract($target);
+        $text = $read['text'];
         $found = extract_fields($text);
 
-        /* Manifest wins over what we read off the page. */
-        $code = $found['vendor_code'];
-        if ($found['po_no'] && isset($manifest[$found['po_no']])) {
-            $code = $manifest[$found['po_no']];
-        } elseif (!$found['po_no'] && !$found['vendor_code'] && isset($manifest[normalise_code(pathinfo($originalName, PATHINFO_FILENAME))])) {
-            $found['po_no'] = normalise_code(pathinfo($originalName, PATHINFO_FILENAME));
-            $code = $manifest[$found['po_no']];
+        $nameTokens = tokens_from_filename($originalName);
+
+        /* PO number: prefer one that the manifest knows, then any read from the page,
+           then one that appears in the filename. */
+        $poNo = null;
+        $manifestCode = null;
+
+        foreach ($found['po_nos'] as $candidate) {
+            if (isset($manifest[$candidate])) {
+                $poNo = $candidate;
+                $manifestCode = $manifest[$candidate];
+                break;
+            }
+        }
+        if ($poNo === null && $found['po_nos']) {
+            $poNo = $found['po_nos'][0];
+        }
+        if ($poNo === null) {
+            foreach ($nameTokens as $candidate) {
+                if (isset($manifest[$candidate])) {
+                    $poNo = $candidate;
+                    $manifestCode = $manifest[$candidate];
+                    break;
+                }
+            }
         }
 
-        $vendor = find_vendor($code);
-        $note = '';
+        /* Vendor: manifest code first, then codes read off the page,
+           then anything code-like in the filename. */
+        $codeCandidates = array_values(array_unique(array_filter(array_merge(
+            [$manifestCode],
+            $found['vendor_codes'],
+            $nameTokens
+        ))));
 
-        if (!$found['po_no'] && !$vendor) {
-            $note = $text === '' ? 'No readable text (scanned?)' : 'No PO number or vendor code found';
-        } elseif (!$vendor) {
+        [$vendor, $code] = resolve_vendor($codeCandidates);
+
+        $note = '';
+        if ($read['source'] === 'ocr') {
+            $note = 'Read by OCR';
+        }
+
+        if ($poNo === null && $vendor === null) {
+            $note = $read['source'] === 'none'
+                ? 'No readable text (scanned? OCR not available)'
+                : 'No PO number or vendor code found';
+        } elseif ($vendor === null) {
             $note = $code ? 'Vendor code ' . $code . ' is not in the vendor master' : 'No vendor code found';
         }
 
-        if ($found['po_no'] && isset($seenPo[$found['po_no']])) {
+        if ($poNo !== null && isset($seenPo[$poNo])) {
             $note = 'Duplicate PO number inside this batch';
             $vendor = null;
         }
-        if ($found['po_no']) {
-            $seenPo[$found['po_no']] = true;
+        if ($poNo !== null) {
+            $seenPo[$poNo] = true;
         }
 
         $rows[] = [
             'file'        => $originalName,
             'stored'      => $target,
-            'po_no'       => $found['po_no'],
+            'po_no'       => $poNo,
             'vendor_code' => $vendor['code'] ?? $code,
             'vendor_id'   => $vendor['id'] ?? null,
             'vendor_name' => $vendor['name'] ?? '',

@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PO Distribution — how the problem is solved</title>
+<style>
+  :root {
+    --navy: #16246e;
+    --navy-dark: #0d1749;
+    --ink: #1c2434;
+    --muted: #69707d;
+    --line: #e2e7f0;
+    --bg: #f4f6fb;
+    --ok: #0f7b4f;
+    --ok-bg: #e7f6ee;
+    --warn: #9a6200;
+    --warn-bg: #fdf3e0;
+    --bad: #b42318;
+    --bad-bg: #fdeceb;
+    --info: #1d5fb8;
+    --info-bg: #e8f1fd;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.6 "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  }
+
+  .page { max-width: 1060px; margin: 0 auto; padding: 34px 26px 80px; }
+
+  .kicker {
+    font-size: 12px; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--muted); font-weight: 700; margin-bottom: 8px;
+  }
+  h1 { font-size: 34px; line-height: 1.2; margin: 0 0 10px; letter-spacing: -.5px; }
+  h1 span { color: var(--navy); }
+  .lede { font-size: 17px; color: #3c4557; max-width: 720px; margin: 0 0 26px; }
+
+  h2 { font-size: 20px; margin: 44px 0 14px; letter-spacing: -.2px; }
+  h2 .n {
+    display: inline-grid; place-items: center;
+    width: 26px; height: 26px; border-radius: 8px;
+    background: var(--navy); color: #fff; font-size: 13px;
+    margin-right: 9px; vertical-align: 2px;
+  }
+
+  /* --- headline numbers --- */
+  .numbers { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: stretch; margin: 0 0 8px; }
+  .numbox { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+  .numbox .label { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; }
+  .numbox .big { font-size: 44px; font-weight: 750; letter-spacing: -1.5px; line-height: 1.1; margin-top: 4px; }
+  .numbox .sub { color: var(--muted); font-size: 13.5px; margin-top: 4px; }
+  .numbox.bad .big { color: var(--bad); }
+  .numbox.good .big { color: var(--ok); }
+  .arrow-mid { display: grid; place-items: center; font-size: 28px; color: var(--muted); }
+
+  /* --- flow --- */
+  .flow { display: grid; gap: 0; margin-top: 6px; }
+
+  .node {
+    position: relative;
+    background: #fff;
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    padding: 13px 18px;
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    max-width: 620px;
+  }
+  .node .step {
+    flex: none;
+    width: 28px; height: 28px; border-radius: 8px;
+    display: grid; place-items: center;
+    background: #eef2fb; color: var(--navy);
+    font-weight: 700; font-size: 13px;
+    margin-top: 2px;
+  }
+  .node .t { font-weight: 650; }
+  .node .d { color: var(--muted); font-size: 13.5px; }
+  .node.start { border-color: var(--navy); background: var(--navy); color: #fff; }
+  .node.start .d { color: #c3cdec; }
+  .node.start .step { background: rgba(255,255,255,.15); color: #fff; }
+  .node.ask { border-color: #e6cf9d; background: #fffdf7; }
+  .node.ask .step { background: var(--warn-bg); color: var(--warn); }
+  .node.stop { border-color: #f0c1bb; background: #fff8f7; }
+  .node.stop .step { background: var(--bad-bg); color: var(--bad); }
+  .node.done { border-color: #b9e0cb; background: #f7fdf9; }
+  .node.done .step { background: var(--ok-bg); color: var(--ok); }
+
+  .connector { width: 2px; height: 26px; background: #c8d1e3; margin-left: 32px; position: relative; }
+  .connector::after {
+    content: ""; position: absolute; bottom: -1px; left: -4px;
+    border: 5px solid transparent; border-top-color: #c8d1e3;
+  }
+
+  .branch {
+    margin-left: 76px; margin-top: 8px; margin-bottom: 8px;
+    display: grid; gap: 8px;
+    border-left: 2px dashed #d6c39a;
+    padding-left: 18px;
+  }
+  .branch .node { max-width: 560px; }
+  .branch-label {
+    font-size: 11.5px; font-weight: 700; letter-spacing: .07em;
+    text-transform: uppercase; color: var(--warn);
+  }
+
+  /* --- states table --- */
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 14px; vertical-align: top; }
+  th { background: #fafbfe; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  tr:last-child td { border-bottom: none; }
+
+  .badge {
+    display: inline-block; padding: 2px 10px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; white-space: nowrap;
+  }
+  .badge.pending { color: var(--muted); background: #eef1f7; }
+  .badge.unmatched { color: var(--warn); background: var(--warn-bg); }
+  .badge.failed { color: var(--bad); background: var(--bad-bg); }
+  .badge.sent { color: var(--ok); background: var(--ok-bg); }
+
+  /* --- runbook --- */
+  .runbook { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .rb { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+  .rb h3 { margin: 0 0 4px; font-size: 15.5px; }
+  .rb .tag { font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; }
+  .rb ol { margin: 10px 0 0; padding-left: 20px; }
+  .rb li { margin-bottom: 7px; font-size: 14px; }
+  .rb li b { font-weight: 640; }
+
+  /* --- verdict --- */
+  .verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .v { background: #fff; border: 1px solid var(--line); border-left-width: 4px; border-radius: 12px; padding: 18px 20px; }
+  .v.yes { border-left-color: var(--ok); }
+  .v.no { border-left-color: var(--warn); }
+  .v h3 { margin: 0 0 8px; font-size: 15px; }
+  .v ul { margin: 0; padding-left: 18px; font-size: 14px; }
+  .v li { margin-bottom: 6px; }
+
+  .foot { margin-top: 44px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); padding-top: 14px; }
+
+  @media print {
+    body { background: #fff; }
+    .page { padding: 0; max-width: none; }
+    .node, .rb, .v, table, .numbox { break-inside: avoid; }
+  }
+
+  @media (max-width: 760px) {
+    .numbers { grid-template-columns: 1fr; }
+    .arrow-mid { display: none; }
+    .runbook, .verdict { grid-template-columns: 1fr; }
+    h1 { font-size: 26px; }
+    .branch { margin-left: 40px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="kicker">BGT · Purchase order distribution</div>
+  <h1>One PO, one vendor. <span>And a receipt for every one.</span></h1>
+  <p class="lede">
+    What the voice note asked for, and how the system answers it. Use this page to explain it to a room
+    without reading from notes.
+  </p>
+
+  <!-- ------------------------------------------------------------ -->
+  <div class="numbers">
+    <div class="numbox bad">
+      <div class="label">Today</div>
+      <div class="big">2,850</div>
+      <div class="sub">contract documents in circulation<br>(75 POs emailed to 38 vendors)</div>
+    </div>
+    <div class="arrow-mid">→</div>
+    <div class="numbox good">
+      <div class="label">With PO Desk</div>
+      <div class="big">75</div>
+      <div class="sub">documents delivered<br>(each vendor receives only their own)</div>
+    </div>
+  </div>
+
+  <!-- ------------------------------------------------------------ -->
+  <h2><span class="n">1</span>The flow, start to finish</h2>
+
+  <div class="flow">
+
+    <div class="node start">
+      <div class="step">A</div>
+      <div>
+        <div class="t">Procurement has the purchase orders</div>
+        <div class="d">A batch of PO PDFs, each with a PO number and a vendor code.</div>
+      </div>
+    </div>
+    <div class="connector"></div>
+
+    <div class="node">
+      <div class="step">B</div>
+      <div>
+        <div class="t">Program officer uploads the batch</div>
+        <div class="d">New batch → attach the PDFs. If the ERP can export a manifest (PO no → vendor code), attach that too.</div>
+      </div>
+    </div>
+    <div class="connector"></div>
+
+    <div class="node">
+      <div class="step">C</div>
+      <div>
+        <div class="t">The system reads each document</div>
+        <div class="d">Extracts the PO number and the vendor code. The manifest wins when both exist.</div>
+      </div>
+    </div>
+    <div class="connector"></div>
+
+    <div class="node ask">
+      <div class="step">?</div>
+      <div>
+        <div class="t">Is the vendor in the vendor master?</div>
+        <div class="d">One code → one company → one email. One place to look.</div>
+      </div>
+    </div>
+
+    <div class="branch">
+      <div class="branch-label">No →</div>
+      <div class="node stop">
+        <div class="step">!</div>
+        <div>
+          <div class="t">Unmatched — nothing is sent</div>
+          <div class="d">The file waits with the reason shown. A human adds or corrects the vendor, then it is re-run.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="connector"></div>
+
+    <div class="node">
+      <div class="step">D</div>
+      <div>
+        <div class="t">Preview: a human approves the matches</div>
+        <div class="d">Every row shows the PO, the code read, and the vendor. Wrong row? Fix it in the dropdown. Nothing has been sent yet.</div>
+      </div>
+    </div>
+    <div class="connector"></div>
+
+    <div class="node">
+      <div class="step">E</div>
+      <div>
+        <div class="t">Send</div>
+        <div class="d">One email per vendor, containing only that vendor's PO. Never a batch email.</div>
+      </div>
+    </div>
+    <div class="connector"></div>
+
+    <div class="node ask">
+      <div class="step">?</div>
+      <div>
+        <div class="t">Did it deliver?</div>
+        <div class="d">Every attempt has a result, written down.</div>
+      </div>
+    </div>
+
+    <div class="branch">
+      <div class="branch-label">No →</div>
+      <div class="node stop">
+        <div class="step">!</div>
+        <div>
+          <div class="t">Failed — with the reason</div>
+          <div class="d">e.g. "Vendor email is not valid". Fix the cause in the vendor master, press <b>Retry failed</b>. Same code path as the first send.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="connector"></div>
+
+    <div class="node done">
+      <div class="step">✓</div>
+      <div>
+        <div class="t">Sent and recorded</div>
+        <div class="d">Export the delivery log: PO, vendor, email, time, attempts, result. That is the receipt.</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ------------------------------------------------------------ -->
+  <h2><span class="n">2</span>Every PO is always in exactly one state</h2>
+
+  <table>
+    <thead>
+      <tr><th>State</th><th>What happened</th><th>What the officer does</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="badge pending">pending</span></td>
+        <td>Matched to a vendor, not sent yet.</td>
+        <td>Press <b>Send remaining</b>.</td>
+      </tr>
+      <tr>
+        <td><span class="badge unmatched">unmatched</span></td>
+        <td>No vendor could be identified. <b>Nothing was sent.</b></td>
+        <td>Add the vendor, then re-run the file.</td>
+      </tr>
+      <tr>
+        <td><span class="badge failed">failed</span></td>
+        <td>Tried to deliver and could not.</td>
+        <td>Fix the email or the file, then <b>Retry failed</b>.</td>
+      </tr>
+      <tr>
+        <td><span class="badge sent">sent</span></td>
+        <td>Delivered and recorded.</td>
+        <td>Nothing. Resend only on purpose.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- ------------------------------------------------------------ -->
+  <h2><span class="n">3</span>You are the program officer: what you do</h2>
+
+  <div class="runbook">
+    <div class="rb">
+      <div class="tag">First day · once</div>
+      <h3>Set the desk up</h3>
+      <ol>
+        <li><b>Load the vendor master</b> (Vendors → CSV: code, name, email). Every code on a PO must exist here.</li>
+        <li><b>Check the sender mailbox</b> and that SMTP is configured.</li>
+        <li><b>Decide who may release a batch.</b></li>
+      </ol>
+    </div>
+
+    <div class="rb">
+      <div class="tag">Every batch · the loop</div>
+      <h3>Run it</h3>
+      <ol>
+        <li><b>Upload</b> the PDFs (+ manifest if available).</li>
+        <li><b>Preview</b> and correct any wrong match.</li>
+        <li><b>Create batch</b>, then <b>Send remaining</b>.</li>
+        <li><b>Fix and retry</b> anything failed; add vendors for anything unmatched.</li>
+        <li><b>Export the delivery log</b> and keep it.</li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- ------------------------------------------------------------ -->
+  <h2><span class="n">4</span>Does it solve the issue?</h2>
+
+  <div class="verdict">
+    <div class="v yes">
+      <h3>Yes — the core problem</h3>
+      <ul>
+        <li>No more batch email to all vendors.</li>
+        <li>Vendor number → email lookup, from one master.</li>
+        <li>Status for every PO, and failures can be revisited.</li>
+        <li>Nothing sends to a guessed vendor.</li>
+        <li>Audit trail per delivery.</li>
+      </ul>
+    </div>
+    <div class="v no">
+      <h3>Not yet — the honest gaps</h3>
+      <ul>
+        <li><b>Scanned PDFs</b> need OCR; for now they wait for a human.</li>
+        <li><b>Email can be forwarded</b> by the recipient. A vendor portal is phase 2.</li>
+        <li><b>Real SMTP</b> must be configured; the demo writes emails to a folder.</li>
+        <li>Matching rules must be tuned against real PO layouts.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="foot">
+    BGT PO Desk · demo at <span style="font-family:Consolas,monospace">http://127.0.0.1:8099</span> ·
+    admin@bgt.local · the in-app guide lives under <b>Help &amp; guide</b>.
+  </div>
+
+</div>
+</body>
+</html>

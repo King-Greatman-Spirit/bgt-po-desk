@@ -1,0 +1,328 @@
+<?php
+declare(strict_types=1);
+
+require __DIR__ . '/../app/bootstrap.php';
+require_login();
+
+$pdo = getDB();
+$user = current_user();
+$tryResult = null;
+$tryText = '';
+
+/* ------------------------------------------------------------
+ * Actions
+ * ---------------------------------------------------------- */
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    $action = (string) ($_POST['action'] ?? '');
+
+    if ($action === 'save_mail') {
+        $driver = in_array($_POST['mail_driver'] ?? '', ['log', 'smtp'], true) ? $_POST['mail_driver'] : 'log';
+        $from = trim((string) ($_POST['mail_from'] ?? ''));
+
+        if (!filter_var($from, FILTER_VALIDATE_EMAIL)) {
+            flash('error', 'The sender address is not a valid email.');
+            redirect('settings.php');
+        }
+
+        setting_set('mail_driver', $driver);
+        setting_set('mail_from', $from);
+        setting_set('mail_from_name', trim((string) ($_POST['mail_from_name'] ?? 'Procurement')));
+        setting_set('smtp_host', trim((string) ($_POST['smtp_host'] ?? '')));
+        setting_set('smtp_port', (string) max(1, (int) ($_POST['smtp_port'] ?? 587)));
+        setting_set('smtp_secure', in_array($_POST['smtp_secure'] ?? '', ['none', 'tls', 'ssl'], true) ? $_POST['smtp_secure'] : 'tls');
+        setting_set('smtp_user', trim((string) ($_POST['smtp_user'] ?? '')));
+
+        $pass = (string) ($_POST['smtp_pass'] ?? '');
+        if ($pass !== '') {
+            setting_set('smtp_pass', $pass);
+        }
+
+        if (isset($_POST['do_test'])) {
+            $to = trim((string) ($_POST['test_to'] ?? ''));
+            if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+                flash('error', 'Settings saved, but enter a valid address for the test email.');
+                redirect('settings.php');
+            }
+            $result = send_mail(
+                $to,
+                'Test recipient',
+                'BGT PO Desk — test email',
+                '<p>This is a test from BGT PO Desk. If you can read this, delivery is configured correctly.</p>'
+            );
+            flash($result['ok'] ? 'success' : 'error', 'Settings saved. Test email: ' . $result['detail']);
+            redirect('settings.php');
+        }
+
+        flash('success', 'Email settings saved.');
+        redirect('settings.php');
+    }
+
+    if ($action === 'save_docs') {
+        $vendorPattern = (string) ($_POST['vendor_pattern'] ?? '');
+        $poPattern = (string) ($_POST['po_pattern'] ?? '');
+
+        foreach ([['vendor', $vendorPattern], ['PO', $poPattern]] as [$label, $pattern]) {
+            if ($pattern !== '' && @preg_match($pattern, '') === false) {
+                flash('error', "The $label pattern is not a valid regular expression.");
+                redirect('settings.php');
+            }
+        }
+
+        setting_set('pdftotext_bin', trim((string) ($_POST['pdftotext_bin'] ?? '')));
+        setting_set('tesseract_bin', trim((string) ($_POST['tesseract_bin'] ?? '')));
+        setting_set('pdftoppm_bin', trim((string) ($_POST['pdftoppm_bin'] ?? '')));
+        setting_set('ocr_max_pages', (string) max(1, min(20, (int) ($_POST['ocr_max_pages'] ?? 3))));
+        setting_set('vendor_pattern', $vendorPattern);
+        setting_set('po_pattern', $poPattern);
+
+        if (isset($_POST['do_try'])) {
+            $tryText = (string) ($_POST['try_text'] ?? '');
+            $found = extract_fields($tryText);
+            [$vendor, $code] = resolve_vendor($found['vendor_codes']);
+            $tryResult = [
+                'po_nos' => $found['po_nos'],
+                'codes'  => $found['vendor_codes'],
+                'chosen' => $code,
+                'vendor' => $vendor['name'] ?? null,
+            ];
+            flash('success', 'Reading settings saved.');
+        } else {
+            flash('success', 'Reading settings saved.');
+            redirect('settings.php');
+        }
+    }
+
+    if ($action === 'save_password') {
+        $current = (string) ($_POST['current_password'] ?? '');
+        $new = (string) ($_POST['new_password'] ?? '');
+        $again = (string) ($_POST['new_password_2'] ?? '');
+
+        $stmt = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?');
+        $stmt->execute([$user['id']]);
+        $hash = (string) $stmt->fetchColumn();
+
+        if (!password_verify($current, $hash)) {
+            flash('error', 'The current password is not correct.');
+        } elseif (strlen($new) < 8) {
+            flash('error', 'The new password must be at least 8 characters.');
+        } elseif ($new !== $again) {
+            flash('error', 'The two new passwords do not match.');
+        } else {
+            $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+                ->execute([password_hash($new, PASSWORD_DEFAULT), $user['id']]);
+            flash('success', 'Password changed.');
+        }
+        redirect('settings.php');
+    }
+
+    if ($action === 'save_login_hint') {
+        setting_set('demo_hint', isset($_POST['demo_hint']) ? '1' : '0');
+        flash('success', 'Login page updated.');
+        redirect('settings.php');
+    }
+}
+
+/* ------------------------------------------------------------
+ * View data
+ * ---------------------------------------------------------- */
+
+$driver = setting('mail_driver', 'log');
+$hasPass = setting('smtp_pass', '') !== '';
+$ocr = ocr_bins();
+
+page_start('Settings', 'settings');
+?>
+
+<div class="grid-2">
+
+    <div class="card">
+        <div class="card-head"><h2>Email delivery</h2></div>
+
+        <form method="post" class="stack">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="save_mail">
+
+            <div class="field">
+                <label for="mail_driver">Mode</label>
+                <select id="mail_driver" name="mail_driver">
+                    <option value="log" <?= $driver === 'log' ? 'selected' : '' ?>>Demo — write emails to storage/outbox</option>
+                    <option value="smtp" <?= $driver === 'smtp' ? 'selected' : '' ?>>Live — send through SMTP</option>
+                </select>
+                <span class="hint">Demo mode never contacts a real supplier. Switch to SMTP only when you are ready.</span>
+            </div>
+
+            <div class="grid-2">
+                <div class="field">
+                    <label for="mail_from">Sender address</label>
+                    <input id="mail_from" name="mail_from" type="email" required value="<?= h(setting('mail_from', '')) ?>">
+                </div>
+                <div class="field">
+                    <label for="mail_from_name">Sender name</label>
+                    <input id="mail_from_name" name="mail_from_name" type="text" value="<?= h(setting('mail_from_name', '')) ?>">
+                </div>
+            </div>
+
+            <div class="grid-3">
+                <div class="field">
+                    <label for="smtp_host">SMTP host</label>
+                    <input id="smtp_host" name="smtp_host" type="text" value="<?= h(setting('smtp_host', '')) ?>" placeholder="smtp.office365.com">
+                </div>
+                <div class="field">
+                    <label for="smtp_port">Port</label>
+                    <input id="smtp_port" name="smtp_port" type="text" inputmode="numeric" value="<?= h(setting('smtp_port', '587')) ?>">
+                </div>
+                <div class="field">
+                    <label for="smtp_secure">Security</label>
+                    <select id="smtp_secure" name="smtp_secure">
+                        <?php foreach (['tls' => 'STARTTLS', 'ssl' => 'SSL', 'none' => 'None'] as $value => $label): ?>
+                            <option value="<?= $value ?>" <?= setting('smtp_secure') === $value ? 'selected' : '' ?>><?= $label ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="field">
+                    <label for="smtp_user">Username</label>
+                    <input id="smtp_user" name="smtp_user" type="text" value="<?= h(setting('smtp_user', '')) ?>" autocomplete="off">
+                </div>
+                <div class="field">
+                    <label for="smtp_pass">Password</label>
+                    <input id="smtp_pass" name="smtp_pass" type="password" autocomplete="new-password"
+                           placeholder="<?= $hasPass ? 'saved — leave blank to keep' : 'not set' ?>">
+                </div>
+            </div>
+
+            <div class="row">
+                <button class="btn btn-primary" type="submit">Save email settings</button>
+            </div>
+
+            <div class="field" style="border-top:1px solid var(--line); padding-top:14px">
+                <label for="test_to">Send a test email</label>
+                <div class="row">
+                    <input id="test_to" name="test_to" type="email" placeholder="you@company.com" style="max-width:280px">
+                    <button class="btn" type="submit" name="do_test" value="1" formnovalidate>Send test</button>
+                </div>
+                <span class="hint">Saves the settings above first, then sends. In demo mode it lands in the outbox.</span>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h2>Document reading</h2></div>
+
+        <form method="post" class="stack">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="save_docs">
+
+            <div class="field">
+                <label for="pdftotext_bin">pdftotext path</label>
+                <input id="pdftotext_bin" name="pdftotext_bin" type="text" value="<?= h(setting('pdftotext_bin', '')) ?>" placeholder="pdftotext">
+            </div>
+
+            <div class="grid-2">
+                <div class="field">
+                    <label for="tesseract_bin">Tesseract (OCR)</label>
+                    <input id="tesseract_bin" name="tesseract_bin" type="text" value="<?= h(setting('tesseract_bin', '')) ?>" placeholder="<?= $ocr ? 'detected' : 'not installed' ?>">
+                </div>
+                <div class="field">
+                    <label for="pdftoppm_bin">pdftoppm</label>
+                    <input id="pdftoppm_bin" name="pdftoppm_bin" type="text" value="<?= h(setting('pdftoppm_bin', '')) ?>" placeholder="pdftoppm">
+                </div>
+            </div>
+
+            <div class="field">
+                <label for="ocr_max_pages">OCR pages per document</label>
+                <input id="ocr_max_pages" name="ocr_max_pages" type="text" inputmode="numeric" value="<?= h(setting('ocr_max_pages', '3')) ?>" style="max-width:120px">
+                <span class="hint">OCR only runs when the PDF has no readable text. It costs seconds per page.</span>
+            </div>
+
+            <div class="field">
+                <label for="po_pattern">PO number pattern</label>
+                <input id="po_pattern" name="po_pattern" type="text" class="mono" value="<?= h(setting('po_pattern', '')) ?>">
+            </div>
+
+            <div class="field">
+                <label for="vendor_pattern">Vendor code pattern</label>
+                <input id="vendor_pattern" name="vendor_pattern" type="text" class="mono" value="<?= h(setting('vendor_pattern', '')) ?>">
+            </div>
+
+            <div class="field">
+                <label for="try_text">Paste a PO's text here to test the patterns</label>
+                <textarea id="try_text" name="try_text" rows="5" placeholder="PO NO: PO-2026-0410&#10;VENDOR CODE: BGT-V0001"><?= h($tryText) ?></textarea>
+            </div>
+
+            <div class="row">
+                <button class="btn btn-primary" type="submit">Save reading settings</button>
+                <button class="btn" type="submit" name="do_try" value="1" formnovalidate>Save &amp; try on the text</button>
+            </div>
+
+            <?php if ($tryResult !== null): ?>
+                <div class="note note-info">
+                    <b>PO numbers found:</b> <?= h(implode(', ', $tryResult['po_nos']) ?: 'none') ?><br>
+                    <b>Vendor codes found:</b> <?= h(implode(', ', $tryResult['codes']) ?: 'none') ?><br>
+                    <b>Would use:</b> <?= h($tryResult['chosen'] ?: 'none') ?>
+                    <?= $tryResult['vendor'] ? '→ ' . h($tryResult['vendor']) : '(not in vendor master)' ?>
+                </div>
+            <?php endif; ?>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h2>Account</h2></div>
+        <p class="muted small"><?= h($user['name']) ?> · <?= h($user['email']) ?></p>
+
+        <form method="post" class="stack mt">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="save_password">
+
+            <div class="field">
+                <label for="current_password">Current password</label>
+                <input id="current_password" name="current_password" type="password" required autocomplete="current-password">
+            </div>
+            <div class="grid-2">
+                <div class="field">
+                    <label for="new_password">New password</label>
+                    <input id="new_password" name="new_password" type="password" required minlength="8" autocomplete="new-password">
+                </div>
+                <div class="field">
+                    <label for="new_password_2">Repeat new password</label>
+                    <input id="new_password_2" name="new_password_2" type="password" required autocomplete="new-password">
+                </div>
+            </div>
+            <button class="btn" type="submit">Change password</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h2>Login page</h2></div>
+
+        <form method="post" class="stack">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="save_login_hint">
+
+            <label class="row small">
+                <input type="checkbox" name="demo_hint" value="1" <?= setting('demo_hint', '1') === '1' ? 'checked' : '' ?>>
+                Show the demo credentials on the login page
+            </label>
+            <p class="muted small">Turn this off before anyone outside the demo uses the system.</p>
+
+            <button class="btn" type="submit">Save</button>
+        </form>
+
+        <hr style="border:none;border-top:1px solid var(--line);margin:18px 0">
+
+        <h3 class="small" style="margin-bottom:6px">Current system status</h3>
+        <dl class="kv">
+            <dt>Email</dt><dd><?= $driver === 'smtp' ? 'Live SMTP' : 'Demo (outbox)' ?></dd>
+            <dt>PDF text</dt><dd><?= setting('pdftotext_bin') !== '' ? 'pdftotext available' : 'PHP fallback only' ?></dd>
+            <dt>OCR</dt><dd><?= $ocr ? 'Available' : 'Not installed' ?></dd>
+            <dt>Database</dt><dd>SQLite — storage/bgt.sqlite</dd>
+        </dl>
+    </div>
+
+</div>
+
+<?php page_end(); ?>

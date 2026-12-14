@@ -27,3 +27,37 @@ document.addEventListener('submit', (event) => {
     });
   }
 });
+
+/* Help guide audio ------------------------------------------------ */
+
+const players = [...document.querySelectorAll('.audio-block audio')];
+
+players.forEach((audio) => {
+  const block = audio.closest('.audio-block');
+  const label = block?.querySelector('.audio-label');
+
+  audio.addEventListener('loadedmetadata', () => {
+    if (!label || !isFinite(audio.duration)) return;
+    const m = Math.floor(audio.duration / 60);
+    const s = Math.round(audio.duration % 60);
+    label.textContent = 'Listen · ' + m + ':' + String(s).padStart(2, '0');
+  });
+
+  audio.addEventListener('error', () => block?.classList.add('failed'));
+
+  /* Only one section speaks at a time. */
+  audio.addEventListener('play', () => {
+    players.forEach((other) => {
+      if (other !== audio) other.pause();
+    });
+  });
+});
+
+/* Deep link: arriving on #overview should make that section obvious. */
+if (window.location.hash) {
+  const target = document.querySelector(window.location.hash);
+  if (target) {
+    target.classList.add('flash');
+    setTimeout(() => target.classList.remove('flash'), 1600);
+  }
+}

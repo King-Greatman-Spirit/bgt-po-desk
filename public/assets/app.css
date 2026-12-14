@@ -291,6 +291,90 @@ input:focus, select:focus, textarea:focus {
 
 /* ---------------- Help centre ---------------- */
 
+.help-hero { padding: 22px 24px; }
+.help-hero h2 { font-size: 19px; margin-bottom: 6px; }
+.help-hero p { max-width: 640px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px 6px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.chip b {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--navy);
+  color: #fff;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.chip:hover { background: #f4f7ff; border-color: #b9c6e0; text-decoration: none; }
+
+.topic-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.topic-head h2 { flex: 1; margin: 0; font-size: 18px; }
+.topic-head .num {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--navy);
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.audio-block {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #f6f8ff;
+  border: 1px solid #e2e8f8;
+  border-radius: 10px;
+  padding: 9px 12px;
+  margin-bottom: 14px;
+}
+.audio-block audio { width: 100%; height: 34px; }
+.audio-label {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--muted);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.audio-fail { display: none; font-size: 13px; color: var(--muted); }
+.audio-block.failed audio { display: none; }
+.audio-block.failed .audio-fail { display: block; }
+
+.toc-n {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: #eef2fb;
+  color: var(--navy);
+  font-size: 11px;
+  font-weight: 700;
+  margin-right: 4px;
+}
+
+.history { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.history .bar { margin-top: 4px; }
+
 .help-grid {
   display: grid;
   grid-template-columns: 228px minmax(0, 1fr);
@@ -322,6 +406,12 @@ input:focus, select:focus, textarea:focus {
   font-size: 13px;
 }
 .toc a:hover { background: #f3f6fd; color: var(--navy); text-decoration: none; }
+
+.topic.flash { animation: flash 1.4s ease; }
+@keyframes flash {
+  0%, 100% { box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
+  30%      { box-shadow: 0 0 0 3px rgba(22, 36, 110, .18); }
+}
 
 .topic { scroll-margin-top: 86px; }
 .topic + .topic { margin-top: 16px; }
