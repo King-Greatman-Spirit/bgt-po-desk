@@ -1,0 +1,149 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Test suite.
+ *
+ *   php tests/run.php            (or: composer test)
+ *
+ * Runs against a throwaway database and outbox, so the demo data is
+ * never touched. Exit code 0 = all passed, 1 = at least one failure.
+ */
+
+$tmpDb = sys_get_temp_dir() . '/bgt-test-' . bin2hex(random_bytes(4)) . '.sqlite';
+$tmpOutbox = sys_get_temp_dir() . '/bgt-test-outbox-' . bin2hex(random_bytes(4));
+
+putenv('BGT_DB_PATH=' . $tmpDb);
+putenv('BGT_OUTBOX=' . $tmpOutbox);
+
+require __DIR__ . '/../app/bootstrap.php';
+
+$passed = 0;
+$failed = 0;
+
+function section(string $title): void
+{
+    echo "\n" . $title . "\n" . str_repeat('-', strlen($title)) . "\n";
+}
+
+function check(string $label, bool $ok, string $detail = ''): void
+{
+    global $passed, $failed;
+    if ($ok) {
+        $passed++;
+        echo "  ok    $label\n";
+    } else {
+        $failed++;
+        echo "  FAIL  $label" . ($detail !== '' ? "  [$detail]" : '') . "\n";
+    }
+}
+
+$pdo = getDB();
+
+/* ------------------------------------------------------------ */
+
+section('Text helpers');
+check('normalise_code uppercases and trims', normalise_code(' bgt-v0001 ') === 'BGT-V0001');
+check('normalise_code strips punctuation', normalise_code('PO-1:') === 'PO-1');
+
+section('Filename tokens');
+$tokens = tokens_from_filename('PO-2026-0417 BGT-V0012.pdf');
+check('whole name normalised', in_array('PO-2026-0417-BGT-V0012', $tokens, true), implode(',', $tokens));
+check('vendor code token found', in_array('BGT-V0012', $tokens, true));
+
+section('Vendor master');
+$pdo->exec("INSERT INTO vendors (code, name, email) VALUES ('BGT-V0001', 'Zenith Oilfield Supplies', 'accounts@zenith.example')");
+check('find_vendor by exact code', (find_vendor('BGT-V0001')['name'] ?? '') === 'Zenith Oilfield Supplies');
+check('find_vendor is case-insensitive', find_vendor('bgt-v0001') !== null);
+[$vendor, $code] = resolve_vendor(['JUNK-1', 'BGT-V0001', 'BGT-V9999']);
+check('resolve_vendor skips unknown candidates', $vendor !== null && $code === 'BGT-V0001');
+check('resolve_vendor returns nothing when none exist', resolve_vendor(['JUNK-1'])[0] === null);
+
+section('Field extraction');
+$found = extract_fields("PO NO: PO-2026-0410\nVENDOR CODE: BGT-V0001");
+check('PO number found', in_array('PO-2026-0410', $found['po_nos'], true));
+check('vendor code found', in_array('BGT-V0001', $found['vendor_codes'], true));
+check('empty text yields no candidates', extract_fields('') === ['po_nos' => [], 'vendor_codes' => []]);
+
+section('PDF reading');
+$textRead = pdf_extract(__DIR__ . '/../samples/PO-2026-0410.pdf');
+check('text PDF read directly', $textRead['source'] === 'text' && str_contains($textRead['text'], 'PURCHASE ORDER'));
+
+$scanRead = pdf_extract(__DIR__ . '/../samples/PO-2026-0413.pdf');
+$ocrAvailable = ocr_bins() !== null;
+check(
+    'scanned PDF: OCR when available, otherwise stops honestly',
+    $ocrAvailable
+        ? ($scanRead['source'] === 'ocr' && str_contains($scanRead['text'], 'PO-2026-0413'))
+        : $scanRead['source'] === 'none',
+    'source=' . $scanRead['source']
+);
+if ($ocrAvailable) {
+    check('OCR text yields the vendor code', in_array('BGT-V0004', extract_fields($scanRead['text'])['vendor_codes'], true));
+}
+
+section('Delivery');
+$stored = 'bgt-test-' . bin2hex(random_bytes(4)) . '.pdf';
+copy(__DIR__ . '/../samples/PO-2026-0410.pdf', BGT_STORAGE . '/pos/' . $stored);
+
+$pdo->exec("INSERT INTO batches (label) VALUES ('unit test batch')");
+$batchId = (int) $pdo->lastInsertId();
+$vendorId = (int) find_vendor('BGT-V0001')['id'];
+
+$pdo->prepare('INSERT INTO pos (batch_id, po_no, vendor_id, file_name, file_path) VALUES (?, ?, ?, ?, ?)')
+    ->execute([$batchId, 'PO-TEST-1', $vendorId, 't.pdf', $stored]);
+$poId = (int) $pdo->lastInsertId();
+
+$result = deliver($poId);
+check('first delivery succeeds in demo mode', $result['ok'] && $result['status'] === 'sent', $result['detail']);
+$result = deliver($poId);
+check('second delivery is refused', $result['ok'] && $result['detail'] === 'Already delivered');
+check('exactly one delivery row', (int) $pdo->query("SELECT COUNT(*) FROM deliveries WHERE po_id = $poId")->fetchColumn() === 1);
+
+$pdo->exec("INSERT INTO vendors (code, name, email) VALUES ('BGT-BAD', 'Bad Email Ltd', 'not-an-email')");
+$badVendor = (int) $pdo->lastInsertId();
+$pdo->prepare('INSERT INTO pos (batch_id, po_no, vendor_id, file_name, file_path) VALUES (?, ?, ?, ?, ?)')
+    ->execute([$batchId, 'PO-TEST-2', $badVendor, 't2.pdf', $stored]);
+$badPo = (int) $pdo->lastInsertId();
+
+$result = deliver($badPo);
+check('invalid vendor email fails with a reason', !$result['ok'] && $result['status'] === 'failed' && str_contains($result['detail'], 'not valid'), $result['detail']);
+
+$pdo->exec("UPDATE vendors SET email = 'good@example.com' WHERE id = $badVendor");
+$result = deliver($badPo);
+check('retry after fixing the vendor succeeds', $result['ok'] && $result['status'] === 'sent', $result['detail']);
+
+$pdo->prepare('INSERT INTO pos (batch_id, po_no, file_name, file_path) VALUES (?, ?, ?, ?)')
+    ->execute([$batchId, 'PO-TEST-3', 't3.pdf', $stored]);
+$result = deliver((int) $pdo->lastInsertId());
+check('unmatched PO is blocked, not sent', $result['status'] === 'unmatched');
+
+section('Batch stats');
+$stats = batch_stats($batchId);
+check('stats count each state', $stats['sent'] === 2 && $stats['unmatched'] === 1 && $stats['total'] === 3, json_encode($stats));
+
+/* ------------------------------------------------------------ */
+
+unlink(BGT_STORAGE . '/pos/' . $stored);
+
+$pdo = null;
+closeDB();
+foreach ([$tmpDb, $tmpDb . '-wal', $tmpDb . '-shm'] as $file) {
+    if (is_file($file)) {
+        unlink($file);
+    }
+}
+foreach (glob($tmpOutbox . '/*/*') ?: [] as $file) {
+    unlink($file);
+}
+foreach (glob($tmpOutbox . '/*') ?: [] as $dir) {
+    rmdir($dir);
+}
+if (is_dir($tmpOutbox)) {
+    rmdir($tmpOutbox);
+}
+
+echo "\n" . str_repeat('=', 46) . "\n";
+echo "$passed passed, $failed failed\n";
+
+exit($failed > 0 ? 1 : 0);

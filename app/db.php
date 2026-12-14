@@ -8,19 +8,33 @@ declare(strict_types=1);
 
 function getDB(): PDO
 {
-    static $pdo = null;
-
-    if ($pdo === null) {
-        $file = BGT_STORAGE . '/bgt.sqlite';
-        $pdo = new PDO('sqlite:' . $file);
-        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
-        $pdo->exec('PRAGMA journal_mode = WAL');
-        $pdo->exec('PRAGMA foreign_keys = ON');
-
-        install_schema($pdo);
-        install_defaults($pdo);
+    if (!isset($GLOBALS['bgt_db'])) {
+        $GLOBALS['bgt_db'] = db_connect();
     }
+
+    return $GLOBALS['bgt_db'];
+}
+
+/**
+ * Release the connection. Needed by tests and long-running CLI workers,
+ * because Windows will not delete an open database file.
+ */
+function closeDB(): void
+{
+    unset($GLOBALS['bgt_db']);
+}
+
+function db_connect(): PDO
+{
+    $file = getenv('BGT_DB_PATH') ?: BGT_STORAGE . '/bgt.sqlite';
+    $pdo = new PDO('sqlite:' . $file);
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+    $pdo->exec('PRAGMA journal_mode = WAL');
+    $pdo->exec('PRAGMA foreign_keys = ON');
+
+    install_schema($pdo);
+    install_defaults($pdo);
 
     return $pdo;
 }

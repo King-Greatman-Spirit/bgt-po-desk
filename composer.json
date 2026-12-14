@@ -1,0 +1,19 @@
+{
+    "name": "bgt/po-desk",
+    "description": "Purchase order distribution desk: one PO per vendor, with an auditable delivery record and retry.",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.2",
+        "ext-pdo": "*",
+        "ext-pdo_sqlite": "*",
+        "ext-mbstring": "*"
+    },
+    "scripts": {
+        "serve": "php -S 127.0.0.1:8099 -t public",
+        "seed": "php seed.php",
+        "samples": "php tools/make_samples.php",
+        "test": "php tests/run.php",
+        "audio": "php tools/build_audio.php"
+    }
+}

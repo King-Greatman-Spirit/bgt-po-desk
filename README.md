@@ -37,9 +37,13 @@ BGT/
 ├── docs/
 │   ├── po-foundation.md how POs work worldwide (the context document)
 │   ├── FLOW.md          does it solve it + program officer runbook
+│   ├── ARCHITECTURE.md  how the system is built and why
 │   ├── GUIDE.md         how to run the demo and use every screen
 │   ├── vendors-template.csv
 │   └── manifest-template.csv
+├── samples/         fake but real PDFs (incl. a scanned one) + CSV templates
+├── tests/run.php    dependency-free test suite
+├── tools/           make_samples.php · ocr_check.php · build_audio.php
 ├── seed.php         reset + create the demo company
 └── README.md        this file
 ```
@@ -70,6 +74,19 @@ Point a vhost's document root at `C:\laragon\www\BGT\public` (not at `BGT`). The
 | Password | `BgtDemo!2026` |
 
 Run `php seed.php` at any time to return the demo to a clean state.
+
+## Check it works
+
+```powershell
+php tests\run.php                       # 21 checks: matching, PDF/OCR, delivery, retry, stats
+php tools\ocr_check.php                 # is OCR found, and can it read the scanned sample?
+php tools\make_samples.php              # rebuild the sample pack
+```
+
+Or with Composer scripts: `composer test`, `composer samples`, `composer serve`.
+
+The sample pack (`samples/`) has text-based POs **and one scanned PO that only OCR can
+read** — upload them through *New batch* to see both paths work.
 
 ---
 

@@ -20,16 +20,25 @@ declare(strict_types=1);
 function pdf_extract(string $path): array
 {
     $text = pdf_text($path);
-    if (trim($text) !== '') {
+    if (!pdf_is_blank($text)) {
         return ['text' => $text, 'source' => 'text'];
     }
 
     $ocr = pdf_ocr($path);
-    if ($ocr !== null && trim($ocr) !== '') {
+    if ($ocr !== null && !pdf_is_blank($ocr)) {
         return ['text' => $ocr, 'source' => 'ocr'];
     }
 
     return ['text' => '', 'source' => 'none'];
+}
+
+/**
+ * True when a PDF extraction produced nothing but whitespace and the
+ * page-separator form feed that pdftotext always emits.
+ */
+function pdf_is_blank(string $text): bool
+{
+    return trim($text, " \t\n\r\0\x0B\x0C") === '';
 }
 
 function pdf_text(string $path): string
@@ -42,7 +51,7 @@ function pdf_text(string $path): string
     if ($bin !== '') {
         $cmd = escapeshellarg($bin) . ' -layout -enc UTF-8 ' . escapeshellarg($path) . ' - 2>&1';
         $out = @shell_exec($cmd);
-        if (is_string($out) && trim($out) !== '' && strpos($out, 'Syntax Error') === false) {
+        if (is_string($out) && !pdf_is_blank($out) && strpos($out, 'Syntax Error') === false) {
             return $out;
         }
     }
@@ -97,12 +106,37 @@ function pdf_ocr(string $path): ?string
 
 /**
  * OCR executables, or null if the tools are not installed.
- * Settings override; otherwise found on PATH.
+ * Settings override; then common install locations; then PATH.
  */
 function ocr_bins(): ?array
 {
     $tesseract = (string) setting('tesseract_bin', '');
     $pdftoppm = (string) setting('pdftoppm_bin', '');
+
+    if ($tesseract === '') {
+        foreach (['C:/Program Files/Tesseract-OCR/tesseract.exe'] as $candidate) {
+            if (is_file($candidate)) {
+                $tesseract = $candidate;
+                break;
+            }
+        }
+    }
+
+    if ($pdftoppm === '') {
+        $patterns = [
+            'C:/Users/*/AppData/Local/Microsoft/WinGet/Packages/oschwartz10612.Poppler*/poppler-*/Library/bin/pdftoppm.exe',
+            'C:/Program Files/poppler*/Library/bin/pdftoppm.exe',
+            'C:/Program Files/poppler*/bin/pdftoppm.exe',
+            '/usr/bin/pdftoppm',
+            '/usr/local/bin/pdftoppm',
+        ];
+        foreach ($patterns as $pattern) {
+            foreach (glob($pattern) ?: [] as $candidate) {
+                $pdftoppm = $candidate;
+                break 2;
+            }
+        }
+    }
 
     if ($tesseract === '' || $pdftoppm === '') {
         foreach (['tesseract', 'pdftoppm'] as $tool) {
@@ -143,6 +177,12 @@ function pdf_text_fallback(string $path): string
         if ($decoded === false) {
             $decoded = $stream;
         }
+
+        /* Image and other binary streams must never be read as text. */
+        if (str_contains($decoded, "\0") || !preg_match('/\bBT\b|\bTj\b|\bTJ\b/', $decoded)) {
+            continue;
+        }
+
         if (preg_match_all('/\(((?:\\\\.|[^\\\\()])*)\)/s', $decoded, $strings)) {
             foreach ($strings[1] as $literal) {
                 $text .= pdf_unescape($literal) . "\n";
@@ -191,6 +231,98 @@ function pdf_make_demo(string $path, array $lines): void
         "<< /Length " . strlen($content) . " >>\nstream\n" . $content . "endstream",
     ];
 
+    @file_put_contents($path, pdf_assemble($objects));
+}
+
+/**
+ * Build a "scanned" PDF: the page is a rendered image with no text layer.
+ * Used to prove the OCR path with a document only OCR can read.
+ * Needs GD. Returns false when it cannot render.
+ */
+function pdf_make_scan(string $path, array $lines): bool
+{
+    if (!function_exists('imagecreatetruecolor')) {
+        return false;
+    }
+
+    $w = 1240;
+    $h = 1754;
+
+    $im = imagecreatetruecolor($w, $h);
+    $paper = imagecolorallocate($im, 252, 251, 248);
+    $ink = imagecolorallocate($im, 26, 30, 44);
+    $soft = imagecolorallocate($im, 105, 110, 124);
+    $rule = imagecolorallocate($im, 190, 195, 206);
+    imagefill($im, 0, 0, $paper);
+
+    $regular = pdf_scan_font(false);
+    $bold = pdf_scan_font(true);
+
+    /* A faint paper speckle, so it looks like a scan rather than vector art. */
+    mt_srand(7);
+    for ($i = 0; $i < 1400; $i++) {
+        $g = mt_rand(196, 240);
+        imagesetpixel($im, mt_rand(0, $w - 1), mt_rand(0, $h - 1), imagecolorallocate($im, $g, $g, $g));
+    }
+
+    imagerectangle($im, 36, 36, $w - 36, $h - 36, $rule);
+
+    $y = 96;
+    foreach ($lines as $line) {
+        if (is_array($line)) {
+            $text = (string) ($line['text'] ?? '');
+            $size = (int) ($line['size'] ?? 12);
+            $style = (string) ($line['style'] ?? '');
+        } else {
+            [$text, $size, $style] = [(string) $line, 12, ''];
+        }
+
+        $font = $style === 'bold' ? $bold : $regular;
+        if ($font !== null && $text !== '') {
+            imagettftext($im, $size, 0, 64, $y, $style === 'soft' ? $soft : $ink, $font, $text);
+        }
+        $y += (int) ($size * 1.9);
+    }
+
+    ob_start();
+    imagejpeg($im, null, 85);
+    $jpeg = (string) ob_get_clean();
+    imagedestroy($im);
+
+    $content = "q 595 0 0 842 0 0 cm /Im1 Do Q";
+
+    $objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            . "/Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>",
+        "<< /Type /XObject /Subtype /Image /Width $w /Height $h /ColorSpace /DeviceRGB "
+            . "/BitsPerComponent 8 /Filter /DCTDecode /Length " . strlen($jpeg) . " >>\nstream\n" . $jpeg . "\nendstream",
+        "<< /Length " . strlen($content) . " >>\nstream\n" . $content . "endstream",
+    ];
+
+    return @file_put_contents($path, pdf_assemble($objects)) !== false;
+}
+
+function pdf_scan_font(bool $bold): ?string
+{
+    $candidates = $bold
+        ? ['C:/Windows/Fonts/arialbd.ttf', 'C:/Windows/Fonts/calibrib.ttf', 'C:/Windows/Fonts/segoeuib.ttf']
+        : ['C:/Windows/Fonts/arial.ttf', 'C:/Windows/Fonts/calibri.ttf', 'C:/Windows/Fonts/segoeui.ttf'];
+
+    foreach ($candidates as $font) {
+        if (is_file($font)) {
+            return $font;
+        }
+    }
+    return null;
+}
+
+/**
+ * Assemble numbered PDF objects with a valid xref table.
+ */
+function pdf_assemble(array $objects): string
+{
     $pdf = "%PDF-1.4\n";
     $offsets = [];
     foreach ($objects as $i => $body) {
@@ -203,10 +335,9 @@ function pdf_make_demo(string $path, array $lines): void
     foreach ($offsets as $offset) {
         $pdf .= str_pad((string) $offset, 10, '0', STR_PAD_LEFT) . " 00000 n \n";
     }
-    $pdf .= "trailer\n<< /Size " . (count($objects) + 1) . " /Root 1 0 R >>\nstartxref\n" . $xrefAt . "\n%%EOF";
 
-    @file_put_contents($path, $pdf);
-    $GLOBALS['__bgt_demo_pdf'] = $GLOBALS['__bgt_demo_pdf'] ?? [];
+    return $pdf . "trailer\n<< /Size " . (count($objects) + 1) . " /Root 1 0 R >>\n"
+        . "startxref\n" . $xrefAt . "\n%%EOF";
 }
 
 function pdf_escape_demo(string $line): string

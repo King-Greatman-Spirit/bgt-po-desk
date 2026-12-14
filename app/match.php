@@ -45,10 +45,28 @@ function tokens_from_filename(string $name): array
     $tokens = preg_split('/[^A-Za-z0-9]+/', $base) ?: [];
 
     $out = [];
+    $clean = [];
     foreach ($tokens as $token) {
         $token = normalise_code($token);
+        if ($token !== '') {
+            $clean[] = $token;
+        }
         if (strlen($token) >= 3) {
             $out[] = $token;
+        }
+    }
+
+    /* Joined neighbours too: BGT + V0012 → BGT-V0012 */
+    for ($i = 1; $i < count($clean); $i++) {
+        $pair = $clean[$i - 1] . '-' . $clean[$i];
+        if (strlen($pair) >= 5) {
+            $out[] = $pair;
+        }
+        if ($i > 1) {
+            $triple = $clean[$i - 2] . '-' . $clean[$i - 1] . '-' . $clean[$i];
+            if (strlen($triple) >= 7) {
+                $out[] = $triple;
+            }
         }
     }
 

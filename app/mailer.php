@@ -29,7 +29,8 @@ function send_mail(string $toEmail, string $toName, string $subject, string $htm
 
 function log_send_mail(string $toEmail, string $toName, string $subject, string $html, array $attachments): array
 {
-    $dir = BGT_STORAGE . '/outbox/' . date('Y-m-d');
+    $root = getenv('BGT_OUTBOX') ?: BGT_STORAGE . '/outbox';
+    $dir = $root . '/' . date('Y-m-d');
     if (!is_dir($dir) && !@mkdir($dir, 0775, true)) {
         return ['ok' => false, 'detail' => 'Could not create outbox folder'];
     }
