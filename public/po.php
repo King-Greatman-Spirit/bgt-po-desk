@@ -43,19 +43,35 @@ page_start('PO · ' . ($po['po_no'] ?: ('#' . $po['id'])), 'dashboard', 'po');
             <span class="badge <?= h($po['status']) ?>"><?= h($po['status']) ?></span>
         </div>
 
-        <dl class="kv">
-            <dt>PO number</dt><dd class="mono"><?= h($po['po_no'] ?: '—') ?></dd>
-            <dt>Vendor</dt><dd><?= h($po['v_name'] ?: 'Not matched') ?></dd>
-            <dt>Vendor code</dt><dd class="mono"><?= h($po['v_code'] ?: ($po['vendor_code_raw'] ?: '—')) ?></dd>
-            <dt>Recipient</dt><dd><?= h($po['v_email'] ?: '—') ?></dd>
-            <dt>File</dt><dd><?= h($po['file_name']) ?></dd>
-            <dt>Attempts</dt><dd><?= (int) $po['attempts'] ?></dd>
-            <dt>Delivered</dt><dd><?= h(fmt_dt($po['sent_at'])) ?></dd>
-            <dt>Created</dt><dd><?= h(fmt_dt($po['created_at'])) ?></dd>
-            <?php if ($po['last_error']): ?>
-                <dt>Last error</dt><dd style="color:var(--bad)"><?= h($po['last_error']) ?></dd>
-            <?php endif; ?>
-        </dl>
+        <?php
+        $detailRows = [
+            'PO number'   => ['mono', $po['po_no'] ?: '—'],
+            'Vendor'      => ['', $po['v_name'] ?: 'Not matched'],
+            'Vendor code' => ['mono', $po['v_code'] ?: ($po['vendor_code_raw'] ?: '—')],
+            'Recipient'   => ['', $po['v_email'] ?: '—'],
+            'File'        => ['', $po['file_name']],
+            'Attempts'    => ['', (string) (int) $po['attempts']],
+            'Delivered'   => ['', fmt_dt($po['sent_at'])],
+            'Created'     => ['', fmt_dt($po['created_at'])],
+        ];
+        if ($po['last_error']) {
+            $detailRows['Last error'] = ['error', $po['last_error']];
+        }
+        ?>
+
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th style="width:170px">Field</th><th>Value</th></tr></thead>
+                <tbody>
+                <?php foreach ($detailRows as $label => [$style, $value]): ?>
+                    <tr>
+                        <td><strong><?= h($label) ?></strong></td>
+                        <td class="<?= $style === 'mono' ? 'mono' : '' ?>"<?= $style === 'error' ? ' style="color:var(--bad)"' : '' ?>><?= h($value) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
 
         <div class="row mt">
             <a class="btn btn-sm" href="download.php?type=pdf&id=<?= (int) $po['id'] ?>" target="_blank">Open PDF</a>
