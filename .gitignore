@@ -10,3 +10,6 @@ storage/tmp/
 Thumbs.db
 desktop.ini
 *.log
+
+# runtime copies of the sample pack served for viewing
+public/samples/

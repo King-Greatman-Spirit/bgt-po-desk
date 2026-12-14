@@ -95,6 +95,69 @@ function resolve_vendor(array $codes): array
     return [null, $codes[0] ?? null];
 }
 
+/**
+ * Pull the readable details out of a PO's text, so the UI can show a
+ * table instead of a wall of text. Everything is best effort: a field
+ * that is not found is simply left out.
+ */
+function parse_po_details(string $text): array
+{
+    $fields = [];
+    $lines = preg_split('/\r\n|\r|\n/', $text) ?: [];
+
+    $put = static function (string $label, ?string $value) use (&$fields): void {
+        $value = trim((string) $value);
+        if ($value !== '') {
+            $fields[$label] = $value;
+        }
+    };
+
+    $found = extract_fields($text);
+    $put('PO number', $found['po_nos'][0] ?? null);
+    $put('Vendor code', $found['vendor_codes'][0] ?? null);
+
+    $patterns = [
+        'Date'          => '/\b(?:DATE|DATED)\s*[:\-]?\s*([0-9]{1,4}[\/.\-][0-9]{1,2}[\/.\-][0-9]{1,4})/i',
+        'Vendor name'   => '/\b(?:VENDOR|SUPPLIER)\s*NAME\s*[:\-]\s*(.+)/i',
+        'Currency'      => '/\bCURRENCY\s*[:\-]?\s*([A-Z]{3})\b/i',
+        'Buyer ref'     => '/\b(?:BUYER|REQUISITION)\s*(?:REF|NO\.?)\s*[:\-]?\s*([A-Z0-9\-\/]{3,24})/i',
+        'Payment terms' => '/\bPAYMENT\s*TERMS\s*[:\-]\s*(.+)/i',
+        'Delivery'      => '/\bDELIVERY\s*[:\-]\s*(.+)/i',
+        'Subtotal'      => '/\bSUBTOTAL\s*[:\-]?\s*(?:[A-Z]{3}\s*)?([\d,]+\.\d{2})/i',
+        'VAT / tax'     => '/\b(?:VAT|TAX)\s*(?:[\d.]+%)?\s*[:\-]?\s*(?:[A-Z]{3}\s*)?([\d,]+\.\d{2})/i',
+        'Total'         => '/\bTOTAL\s*[:\-]?\s*(?:[A-Z]{3}\s*)?([\d,]+\.\d{2})/i',
+    ];
+
+    foreach ($patterns as $label => $pattern) {
+        if (preg_match($pattern, $text, $m)) {
+            $put($label, $m[1]);
+        }
+    }
+
+    if (!isset($fields['Currency']) && preg_match('/\b(NGN|USD|EUR|GBP|ZAR|KES)\b/', $text, $m)) {
+        $put('Currency', $m[1]);
+    }
+
+    $items = [];
+    foreach ($lines as $line) {
+        if (preg_match(
+            '/^\s*(\d{1,3})\s+(.{3,40}?)\s{2,}(\d{1,6})\s*(?:ea|pcs|pc|lot|set|kg|m|box)?\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s*$/i',
+            $line,
+            $m
+        )) {
+            $items[] = [
+                'no'          => $m[1],
+                'description' => trim($m[2]),
+                'qty'         => $m[3],
+                'unit_price'  => $m[4],
+                'amount'      => $m[5],
+            ];
+        }
+    }
+
+    return ['fields' => $fields, 'items' => $items];
+}
+
 function normalise_code(string $value): string
 {
     return strtoupper(trim($value, " \t\n\r\0\x0B:;.,#"));

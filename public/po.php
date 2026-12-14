@@ -95,10 +95,53 @@ page_start('PO · ' . ($po['po_no'] ?: ('#' . $po['id'])), 'dashboard', 'po');
 
     <?php if ($text === ''): ?>
         <div class="note note-warn">
-            This file returned no text. It is probably a scan. It still needs a human decision — the system will not guess.
+            This file returned no text. It is probably a scan and OCR could not read it.
+            It needs a human decision — the system will not guess.
         </div>
     <?php else: ?>
-        <pre class="extract"><?= h($text) ?></pre>
+        <?php $details = parse_po_details($text); ?>
+
+        <?php if (!$details['fields'] && !$details['items']): ?>
+            <div class="note note-info">Nothing structured could be recognised. The raw text is below.</div>
+        <?php endif; ?>
+
+        <?php if ($details['fields']): ?>
+            <div class="table-scroll">
+                <table>
+                    <thead><tr><th style="width:220px">Field</th><th>Value read</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($details['fields'] as $label => $value): ?>
+                        <tr><td><strong><?= h($label) ?></strong></td><td><?= h($value) ?></td></tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($details['items']): ?>
+            <h3 class="small mt" style="margin-bottom:8px">Line items</h3>
+            <div class="table-scroll">
+                <table>
+                    <thead><tr><th>#</th><th>Description</th><th class="right">Qty</th><th class="right">Unit price</th><th class="right">Amount</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($details['items'] as $item): ?>
+                        <tr>
+                            <td><?= h($item['no']) ?></td>
+                            <td><?= h($item['description']) ?></td>
+                            <td class="right"><?= h($item['qty']) ?></td>
+                            <td class="right"><?= h($item['unit_price']) ?></td>
+                            <td class="right"><?= h($item['amount']) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+
+        <details class="mt">
+            <summary class="muted small" style="cursor:pointer">Raw extracted text</summary>
+            <pre class="extract mt"><?= h($text) ?></pre>
+        </details>
     <?php endif; ?>
 </div>
 

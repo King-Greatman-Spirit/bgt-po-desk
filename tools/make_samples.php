@@ -30,6 +30,7 @@ $vendors = [
     ['BGT-V0003', 'Nova Industrial Parts', 'accounts@nova-industrial.example'],
     ['BGT-V0004', 'Greenfield Logistics', 'accounts@greenfield-logistics.example'],
     ['BGT-V0005', 'Atlantic Valve Company', 'accounts@atlantic-valve.example'],
+    ['SUP-204', 'Northwind Spares & Fittings', 'accounts@northwind-spares.example'],
 ];
 
 $orders = [
@@ -75,27 +76,69 @@ foreach ($orders as [$poNo, $code, $scanned]) {
     }
 }
 
+/* ---------------- A "real" PO from another buyer, redacted ---------------- */
+
+$redacted = [
+    'NORTHWIND TRADING GROUP',
+    'Procurement Division · Apapa, Lagos, Nigeria',
+    '',
+    'PURCHASE ORDER',
+    '',
+    'PO No.: PO/2026/8842                  Date: 05/12/2026',
+    'Supplier No.: SUP-204                 Currency: NGN',
+    'Supplier Name: [REDACTED]',
+    'Address: [REDACTED]',
+    '',
+    'Delivery: Central Warehouse, Apapa, Lagos',
+    'Payment terms: 45 days from invoice',
+    '',
+    'ITEM  DESCRIPTION                          QTY  UOM   UNIT PRICE        AMOUNT',
+    '1     High-pressure valve assembly           6   ea   [REDACTED]   [REDACTED]',
+    '2     Seal kit, 2 inch                      12   ea   [REDACTED]   [REDACTED]',
+    '3     Installation service                   1   lot  [REDACTED]   [REDACTED]',
+    '',
+    '                                SUBTOTAL: [REDACTED]',
+    '                                VAT 7.5%: [REDACTED]',
+    '                                TOTAL:    [REDACTED]',
+    '',
+    'Prices and supplier identity are redacted for demonstration.',
+];
+pdf_make_demo($dir . '/REDACTED-PO-8842.pdf', $redacted);
+echo "text   REDACTED-PO-8842.pdf (redacted prices, vendor SUP-204)\n";
+
 file_put_contents($dir . '/README.md', <<<'MD'
 # Sample pack
 
 All data here is fake, but the documents are real PDFs.
 
-| File | What it proves |
-|---|---|
-| `vendors.csv` | the vendor master import format |
-| `manifest.csv` | the PO → vendor manifest format |
-| `PO-2026-0410..0412.pdf` | normal, text-based POs |
-| `PO-2026-0413.pdf` | a **scanned** PO: an image with no text layer. Only OCR can read it. |
+## Documents
+
+| File | What it is | How the app reads it |
+|---|---|---|
+| `PO-2026-0410.pdf` | standard BGT purchase order | text (pdftotext) |
+| `PO-2026-0411.pdf` | standard BGT purchase order | text (pdftotext) |
+| `PO-2026-0412.pdf` | standard BGT purchase order | text (pdftotext) |
+| `PO-2026-0413.pdf` | **scanned** BGT purchase order — image only, no text layer | **OCR only** |
+| `REDACTED-PO-8842.pdf` | a different buyer, different layout, prices and supplier name redacted | text; vendor code `SUP-204` |
+
+## Data files
+
+| File | Columns | Used for |
+|---|---|---|
+| `vendors.csv` | `code, name, email` | vendor master import |
+| `manifest.csv` | `po_no, vendor_code` | exact PO → vendor matching |
 
 ## Try it
 
-1. Sign in, open **Vendors** and import `vendors.csv`.
-2. Open **New batch**, attach `manifest.csv` and all four PDFs, press *Read files and preview*.
-3. The three text PDFs match directly. `PO-2026-0413` matches only if OCR is available
-   (Settings shows whether Tesseract + pdftoppm were found).
+1. Sign in and open **Vendors** → import `vendors.csv`.
+2. Open **New batch**, attach `manifest.csv` and the four BGT PDFs, press *Read files and preview*.
+3. The three text PDFs match directly. `PO-2026-0413` matches only through OCR
+   (Settings shows whether Tesseract and pdftoppm were found).
+4. Then upload `REDACTED-PO-8842.pdf` alone. It has a different layout and a vendor
+   code in a different format (`SUP-204`) — it should still match, and its detail page
+   should show the fields it could read while the redacted prices stay unreadable.
 
-The vendor codes also match the demo master created by `seed.php`, so the pack works
-without importing anything.
+The BGT vendor codes also exist in the demo master created by `seed.php`.
 MD);
 
 echo "\nDone. Samples in $dir\n";

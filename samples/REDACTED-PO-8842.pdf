@@ -1,0 +1,82 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Length 1071 >>
+stream
+BT
+/F1 11 Tf
+50 790 Td
+16 TL
+(NORTHWIND TRADING GROUP) Tj
+T*
+(Procurement Division ?? Apapa, Lagos, Nigeria) Tj
+T*
+() Tj
+T*
+(PURCHASE ORDER) Tj
+T*
+() Tj
+T*
+(PO No.: PO/2026/8842                  Date: 05/12/2026) Tj
+T*
+(Supplier No.: SUP-204                 Currency: NGN) Tj
+T*
+(Supplier Name: [REDACTED]) Tj
+T*
+(Address: [REDACTED]) Tj
+T*
+() Tj
+T*
+(Delivery: Central Warehouse, Apapa, Lagos) Tj
+T*
+(Payment terms: 45 days from invoice) Tj
+T*
+() Tj
+T*
+(ITEM  DESCRIPTION                          QTY  UOM   UNIT PRICE        AMOUNT) Tj
+T*
+(1     High-pressure valve assembly           6   ea   [REDACTED]   [REDACTED]) Tj
+T*
+(2     Seal kit, 2 inch                      12   ea   [REDACTED]   [REDACTED]) Tj
+T*
+(3     Installation service                   1   lot  [REDACTED]   [REDACTED]) Tj
+T*
+() Tj
+T*
+(                                SUBTOTAL: [REDACTED]) Tj
+T*
+(                                VAT 7.5%: [REDACTED]) Tj
+T*
+(                                TOTAL:    [REDACTED]) Tj
+T*
+() Tj
+T*
+(Prices and supplier identity are redacted for demonstration.) Tj
+T*
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000311 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1433
+%%EOF
