@@ -47,6 +47,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('vendors.php');
     }
 
+    if ($action === 'delete') {
+        $id = (int) ($_POST['id'] ?? 0);
+
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM pos WHERE vendor_id = ?');
+        $stmt->execute([$id]);
+        $poCount = (int) $stmt->fetchColumn();
+
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM deliveries WHERE vendor_id = ?');
+        $stmt->execute([$id]);
+        $deliveryCount = (int) $stmt->fetchColumn();
+
+        if ($poCount > 0 || $deliveryCount > 0) {
+            $parts = [];
+            if ($poCount > 0) {
+                $parts[] = $poCount . ' purchase order' . ($poCount === 1 ? '' : 's');
+            }
+            if ($deliveryCount > 0) {
+                $parts[] = $deliveryCount . ' delivery record' . ($deliveryCount === 1 ? '' : 's');
+            }
+            flash(
+                'warn',
+                'That vendor has ' . implode(' and ', $parts) . '. Deactivate it instead — its history must stay intact.'
+            );
+        } else {
+            $pdo->prepare('DELETE FROM vendors WHERE id = ?')->execute([$id]);
+            flash('success', 'Vendor deleted. It had no purchase orders or delivery records.');
+        }
+        redirect('vendors.php');
+    }
+
     if ($action === 'import' && isset($_FILES['csv'])) {
         $tmp = $_FILES['csv']['tmp_name'] ?? '';
         [$added, $updated, $skipped] = [0, 0, 0];
@@ -198,6 +228,13 @@ page_start('Vendors', 'vendors', 'vendors');
                                 <input type="hidden" name="action" value="toggle">
                                 <input type="hidden" name="id" value="<?= (int) $v['id'] ?>">
                                 <button class="btn btn-sm" type="submit"><?= (int) $v['is_active'] === 1 ? 'Deactivate' : 'Activate' ?></button>
+                            </form>
+                            <form method="post" style="display:inline">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="delete">
+                                <input type="hidden" name="id" value="<?= (int) $v['id'] ?>">
+                                <button class="btn btn-sm btn-danger" type="submit"
+                                        data-confirm="Delete this vendor? Only possible when it has no POs or delivery records.">Delete</button>
                             </form>
                         </td>
                     </tr>
