@@ -6,6 +6,11 @@ storage/pos/
 storage/outbox/
 storage/tmp/
 
+# Real company data — kept local, never committed
+samples/real/*.pdf
+samples/real/*.csv
+samples/real/*.xlsx
+
 # OS / editor noise
 Thumbs.db
 desktop.ini

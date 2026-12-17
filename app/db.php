@@ -121,8 +121,8 @@ function install_defaults(PDO $pdo): void
         'pdftoppm_bin'  => '',
         'ocr_max_pages' => '3',
         'demo_hint'     => '1',
-        'vendor_pattern'=> '/(?:VENDOR|SUPPLIER)\s*(?:CODE|NO\.?|NUMBER|ID|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{2,19})/i',
-        'po_pattern'    => '/\b(?:PO|P\.O\.|PURCHASE\s*ORDER)\s*(?:NO\.?|NUMBER|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/.]{2,24})/i',
+        'vendor_pattern'=> '/(?:VENDOR|SUPPLIER)[ \t]*(?:CODE|NO\.?|NUMBER|ID|#)[ \t]*[:\-]?[ \t]*([A-Z0-9][A-Z0-9\-\/]{2,19})/i',
+        'po_pattern'    => '/\b(?:PO|P\.O\.|PURCHASE[ \t]*ORDER)[ \t]*(?:NO\.?|NUMBER|#)[ \t]*[:\-]?[ \t]*([A-Z0-9][A-Z0-9\-\/.]{2,24})/i',
     ];
 
     $stmt = $pdo->prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');

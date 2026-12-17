@@ -78,20 +78,40 @@ function pdf_ocr(string $path): ?string
     }
 
     $text = '';
-    exec(
-        escapeshellarg($pdftoppm) . ' -r 200 -png -f 1 -l ' . $pages . ' '
-        . escapeshellarg($path) . ' ' . escapeshellarg($work . '/page') . ' 2>&1',
-        $out,
-        $code
-    );
 
-    if ($code === 0) {
-        foreach (glob($work . '/page*.png') ?: [] as $image) {
+    /* Fast path: a scanned PDF already contains images. Read those
+       directly instead of re-rendering every page with pdftoppm. */
+    $images = pdf_embedded_images($path, $work);
+
+    if ($images) {
+        foreach (array_slice($images, 0, $pages) as $image) {
+            $scaled = pdf_scale_image($image, 2000);
             $page = @shell_exec(
-                escapeshellarg($tesseract) . ' ' . escapeshellarg($image) . ' stdout 2>NUL'
+                escapeshellarg($tesseract) . ' ' . escapeshellarg($scaled ?? $image) . ' stdout 2>NUL'
             );
+            if ($scaled !== null) {
+                @unlink($scaled);
+            }
             if (is_string($page)) {
                 $text .= $page . "\n";
+            }
+        }
+    } else {
+        exec(
+            escapeshellarg($pdftoppm) . ' -r 150 -png -f 1 -l ' . $pages . ' '
+            . escapeshellarg($path) . ' ' . escapeshellarg($work . '/page') . ' 2>&1',
+            $out,
+            $code
+        );
+
+        if ($code === 0) {
+            foreach (glob($work . '/page*.png') ?: [] as $image) {
+                $page = @shell_exec(
+                    escapeshellarg($tesseract) . ' ' . escapeshellarg($image) . ' stdout 2>NUL'
+                );
+                if (is_string($page)) {
+                    $text .= $page . "\n";
+                }
             }
         }
     }
@@ -102,6 +122,135 @@ function pdf_ocr(string $path): ?string
     @rmdir($work);
 
     return $text;
+}
+
+/**
+ * Extract embedded page images from a PDF. Handles JPEG (DCTDecode) and
+ * raw Flate images, which are written as PPM/PGM that Tesseract can read.
+ * Returns file paths, in document order.
+ */
+function pdf_embedded_images(string $path, string $workDir): array
+{
+    $raw = @file_get_contents($path);
+    if ($raw === false || !str_contains($raw, '%PDF')) {
+        return [];
+    }
+
+    $files = [];
+    $pos = 0;
+
+    while (($at = strpos($raw, 'stream', $pos)) !== false) {
+        /* Not the "stream" inside "endstream". */
+        if ($at >= 3 && substr($raw, $at - 3, 3) === 'end') {
+            $pos = $at + 6;
+            continue;
+        }
+
+        $start = $at + 6;
+        if (substr($raw, $start, 2) === "\r\n") {
+            $start += 2;
+        } elseif (($raw[$start] ?? '') === "\n" || ($raw[$start] ?? '') === "\r") {
+            $start += 1;
+        }
+
+        $end = strpos($raw, 'endstream', $start);
+        if ($end === false) {
+            break;
+        }
+
+        $data = substr($raw, $start, $end - $start);
+        $data = preg_replace('/\r?\n$/', '', $data) ?? $data;
+        $dict = substr($raw, max(0, $at - 900), min(900, $at));
+
+        $pos = $end + 9;
+
+        if (stripos($dict, '/Image') === false) {
+            continue;
+        }
+
+        $file = pdf_image_file($dict, $data, $workDir, count($files) + 1);
+        if ($file !== null) {
+            $files[] = $file;
+        }
+    }
+
+    return $files;
+}
+
+/**
+ * Turn one image stream into a file Tesseract can read. Returns null when
+ * the encoding is not supported. Never throws.
+ */
+function pdf_image_file(string $dict, string $data, string $workDir, int $n): ?string
+{
+    if (stripos($dict, '/DCTDecode') !== false) {
+        $file = "$workDir/img-$n.jpg";
+        return @file_put_contents($file, $data) !== false ? $file : null;
+    }
+
+    if (stripos($dict, '/FlateDecode') === false) {
+        return null;
+    }
+
+    $decoded = @gzuncompress($data);
+    if ($decoded === false) {
+        $decoded = @gzinflate($data);
+    }
+    if ($decoded === false) {
+        return null;
+    }
+
+    $width = preg_match('/\/Width\s+(\d+)/', $dict, $w) ? (int) $w[1] : 0;
+    $height = preg_match('/\/Height\s+(\d+)/', $dict, $h) ? (int) $h[1] : 0;
+    if ($width < 10 || $height < 10) {
+        return null;
+    }
+
+    $channels = (int) round(strlen($decoded) / ($width * $height));
+    if ($channels === 3) {
+        $file = "$workDir/img-$n.ppm";
+        $header = "P6\n$width $height\n255\n";
+    } elseif ($channels === 1) {
+        $file = "$workDir/img-$n.pgm";
+        $header = "P5\n$width $height\n255\n";
+    } else {
+        return null;
+    }
+
+    return @file_put_contents($file, $header . $decoded) !== false ? $file : null;
+}
+
+/**
+ * Downscale a large scan before OCR. Tesseract slows down sharply on
+ * very large images, and 2000 px wide is plenty for a PO page.
+ */
+function pdf_scale_image(string $file, int $maxWidth): ?string
+{
+    if (!function_exists('imagecreatefromjpeg')) {
+        return null;
+    }
+
+    $info = @getimagesize($file);
+    if (!$info || $info[0] <= $maxWidth) {
+        return null;
+    }
+
+    $src = @imagecreatefromjpeg($file);
+    if (!$src) {
+        return null;
+    }
+
+    $w = $maxWidth;
+    $h = (int) round($info[1] * $maxWidth / $info[0]);
+    $dst = imagecreatetruecolor($w, $h);
+    imagecopyresampled($dst, $src, 0, 0, 0, 0, $w, $h, $info[0], $info[1]);
+
+    $out = $file . '-scaled.png';
+    imagepng($dst, $out);
+    imagedestroy($src);
+    imagedestroy($dst);
+
+    return $out;
 }
 
 /**

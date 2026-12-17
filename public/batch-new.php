@@ -104,26 +104,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'analy
         }
 
         /* Vendor: manifest code first, then codes read off the page,
-           then anything code-like in the filename. */
+           then anything code-like in the filename, then vendor names. */
         $codeCandidates = array_values(array_unique(array_filter(array_merge(
             [$manifestCode],
             $found['vendor_codes'],
             $nameTokens
         ))));
 
-        [$vendor, $code] = resolve_vendor($codeCandidates);
+        $nameCandidates = extract_vendor_names($text);
+
+        [$vendor, $identifier, $how] = resolve_vendor_any($codeCandidates, $nameCandidates);
 
         $note = '';
         if ($read['source'] === 'ocr') {
             $note = 'Read by OCR';
         }
+        if ($how === 'name') {
+            $note = trim($note . ' · matched by vendor name', ' ·');
+        }
 
         if ($poNo === null && $vendor === null) {
             $note = $read['source'] === 'none'
                 ? 'No readable text (scanned? OCR not available)'
-                : 'No PO number or vendor code found';
+                : 'No PO number or vendor identifier found';
         } elseif ($vendor === null) {
-            $note = $code ? 'Vendor code ' . $code . ' is not in the vendor master' : 'No vendor code found';
+            $note = $identifier
+                ? 'Vendor "' . $identifier . '" is not in the vendor master'
+                : 'No vendor identifier found';
         }
 
         if ($poNo !== null && isset($seenPo[$poNo])) {
@@ -138,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'analy
             'file'        => $originalName,
             'stored'      => $target,
             'po_no'       => $poNo,
-            'vendor_code' => $vendor['code'] ?? $code,
+            'vendor_code' => $vendor['code'] ?? $identifier,
             'vendor_id'   => $vendor['id'] ?? null,
             'vendor_name' => $vendor['name'] ?? '',
             'email'       => $vendor['email'] ?? '',

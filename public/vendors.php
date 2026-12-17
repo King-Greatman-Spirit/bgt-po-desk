@@ -144,7 +144,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $name = trim((string) ($row[$ix['name'] ?? -1] ?? ''));
                 $email = trim((string) ($row[$ix['email'] ?? -1] ?? ''));
 
-                if ($code === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                if ($code === '' || ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL))) {
                     $skipped++;
                     continue;
                 }

@@ -51,6 +51,19 @@ $tokens = tokens_from_filename('PO-2026-0417 BGT-V0012.pdf');
 check('whole name normalised', in_array('PO-2026-0417-BGT-V0012', $tokens, true), implode(',', $tokens));
 check('vendor code token found', in_array('BGT-V0012', $tokens, true));
 
+section('Vendor names');
+$pdo->exec("INSERT INTO vendors (code, name, email) VALUES ('V-9001', 'Atlas Demo Supplies Ltd', 'accounts@atlas.example')");
+check('normalise_name strips punctuation', normalise_name('Atlas Demo Supplies, Ltd.') === 'Atlas Demo Supplies LTD');
+check('find_vendor_by_name exact', (find_vendor_by_name('Atlas Demo Supplies LTD')['code'] ?? '') === 'V-9001');
+check('find_vendor_by_name tolerates LIMITED', (find_vendor_by_name('Atlas Demo Supplies Limited')['code'] ?? '') === 'V-9001');
+check('find_vendor_by_name rejects short junk', find_vendor_by_name('LTD') === null);
+
+$names = extract_vendor_names("VENDOR:\nAttn: Joy Izomor\nAtlas Demo Supplies LTD\nFCT, Abuja");
+check('extract_vendor_names finds the company line', in_array('Atlas Demo Supplies LTD', $names, true), implode(' | ', $names));
+
+[$vendor, $identifier, $how] = resolve_vendor_any(['NOPE-1'], ['Atlas Demo Supplies LTD']);
+check('resolve_vendor_any falls back to name', $vendor !== null && $how === 'name', (string) $how);
+
 section('Vendor master');
 $pdo->exec("INSERT INTO vendors (code, name, email) VALUES ('BGT-V0001', 'Zenith Oilfield Supplies', 'accounts@zenith.example')");
 check('find_vendor by exact code', (find_vendor('BGT-V0001')['name'] ?? '') === 'Zenith Oilfield Supplies');

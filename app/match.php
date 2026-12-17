@@ -96,6 +96,129 @@ function resolve_vendor(array $codes): array
 }
 
 /**
+ * Vendor names that might be on a PO: what follows VENDOR:/SUPPLIER:,
+ * plus any line that looks like a registered company name.
+ */
+function extract_vendor_names(string $text): array
+{
+    $lines = preg_split('/\r\n|\r|\n/', $text) ?: [];
+    $names = [];
+
+    foreach ($lines as $i => $line) {
+        if (!preg_match('/\b(?:VENDOR|SUPPLIER|SELLER)\b\s*(?:NAME)?\s*[:\-]?\s*(.*)$/i', $line, $m)) {
+            continue;
+        }
+
+        $inline = trim($m[1]);
+        if ($inline !== '') {
+            $names[] = $inline;
+        }
+
+        for ($j = $i + 1, $n = 0; $j < count($lines) && $n < 6; $j++, $n++) {
+            $next = trim($lines[$j]);
+            if ($next === '') {
+                continue;
+            }
+            if (preg_match('/^(ATTN|ATTENTION|ADDRESS|TEL|PHONE|EMAIL|DELIVERED|REQUESTED|PROJECT|DATE)\b/i', $next)) {
+                continue;
+            }
+            $names[] = $next;
+            if (preg_match('/\b(LTD|LIMITED|PLC|NIG|SERVICES|ENTERPRISE|VENTURES?|COMPANY|INC)\b/i', $next)) {
+                break;
+            }
+        }
+    }
+
+    /* Company-looking lines anywhere in the document. */
+    foreach ($lines as $line) {
+        $line = trim($line);
+        if ($line !== '' && strlen($line) <= 90
+            && preg_match('/\b(LTD|LIMITED|PLC|ENTERPRISE|VENTURES?)\b/i', $line)) {
+            $names[] = $line;
+        }
+    }
+
+    $names = array_map('trim', $names);
+    return array_values(array_unique(array_filter($names, static fn($n) => strlen($n) >= 4)));
+}
+
+function normalise_name(string $name): string
+{
+    $name = strtoupper($name);
+    $name = preg_replace('/[^A-Z0-9]+/', ' ', $name) ?? $name;
+    return trim($name);
+}
+
+/**
+ * The comparison key for a company name: normalised, with legal suffixes
+ * removed so "Ltd", "Limited" and "NIG" do not prevent a match.
+ */
+function name_key(string $name): string
+{
+    $key = normalise_name($name);
+    $key = preg_replace('/\b(LIMITED|LTD|PLC|INC|LLC|NIG)\b/', ' ', $key) ?? $key;
+    return trim(preg_replace('/\s+/', ' ', $key) ?? $key);
+}
+
+/**
+ * Find a vendor by name. Exact key wins; otherwise the best containment
+ * match (highest overlap) above a minimum score, so a long OCR line that
+ * contains several names picks the one it is mostly made of.
+ */
+function find_vendor_by_name(string $name): ?array
+{
+    $needle = name_key($name);
+    if (strlen($needle) < 6) {
+        return null;
+    }
+
+    $best = null;
+    $bestScore = 0.0;
+
+    foreach (getDB()->query('SELECT * FROM vendors') as $vendor) {
+        $hay = name_key((string) $vendor['name']);
+        if ($hay === '') {
+            continue;
+        }
+        if ($hay === $needle) {
+            return $vendor;
+        }
+        if (str_contains($hay, $needle) || str_contains($needle, $hay)) {
+            $score = min(strlen($hay), strlen($needle)) / max(strlen($hay), strlen($needle));
+            if ($score > $bestScore) {
+                $best = $vendor;
+                $bestScore = $score;
+            }
+        }
+    }
+
+    return $bestScore >= 0.3 ? $best : null;
+}
+
+/**
+ * Resolve a vendor from any mix of codes and names.
+ * Returns [vendor|null, identifier|null, how] with how = code|name|null.
+ */
+function resolve_vendor_any(array $codes, array $names): array
+{
+    foreach ($codes as $code) {
+        $vendor = find_vendor($code);
+        if ($vendor !== null) {
+            return [$vendor, $code, 'code'];
+        }
+    }
+
+    foreach ($names as $name) {
+        $vendor = find_vendor_by_name($name);
+        if ($vendor !== null) {
+            return [$vendor, $name, 'name'];
+        }
+    }
+
+    return [null, $codes[0] ?? ($names[0] ?? null), null];
+}
+
+/**
  * Pull the readable details out of a PO's text, so the UI can show a
  * table instead of a wall of text. Everything is best effort: a field
  * that is not found is simply left out.
