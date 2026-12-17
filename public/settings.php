@@ -122,6 +122,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('success', 'Login page updated.');
         redirect('settings.php');
     }
+
+    if ($action === 'clear_history') {
+        $pdo->exec('DELETE FROM deliveries');
+        $pdo->exec('DELETE FROM pos');
+        $pdo->exec('DELETE FROM batches');
+
+        foreach (glob(BGT_STORAGE . '/pos/*/*') ?: [] as $file) {
+            @unlink($file);
+        }
+        foreach (glob(BGT_STORAGE . '/pos/*') ?: [] as $folder) {
+            @rmdir($folder);
+        }
+        foreach (glob(BGT_STORAGE . '/outbox/*/*') ?: [] as $file) {
+            @unlink($file);
+        }
+        foreach (glob(BGT_STORAGE . '/outbox/*') ?: [] as $folder) {
+            @rmdir($folder);
+        }
+
+        flash('success', 'All batches and delivery history cleared. Vendors can now be deleted.');
+        redirect('settings.php');
+    }
+
+    if ($action === 'reset_demo') {
+        /* Release the database first: seed.php replaces the file, and Windows
+           will not replace an open file. */
+        $pdo = null;
+        closeDB();
+
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(BGT_ROOT . '/seed.php') . ' 2>&1', $out, $code);
+
+        if ($code === 0) {
+            flash('success', 'Demo reset: 38 vendors, the 75-PO batch, and the demo password are back.');
+        } else {
+            flash('error', 'Reset failed: ' . implode(' ', array_slice($out, -3)));
+        }
+        redirect('index.php');
+    }
 }
 
 /* ------------------------------------------------------------
@@ -293,6 +331,28 @@ page_start('Settings', 'settings');
                 </div>
             </div>
             <button class="btn" type="submit">Change password</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h2>Demo data</h2></div>
+
+        <p class="muted small">
+            Vendors that already have purchase orders or delivery records are never deleted,
+            because the delivery history is the point of the system. To clean up a demo, use one of these.
+        </p>
+
+        <form method="post" class="stack">
+            <?= csrf_field() ?>
+            <button class="btn" type="submit" name="action" value="clear_history"
+                    data-confirm="Delete ALL batches and delivery history? Vendors stay, and can then be deleted.">
+                Clear batches &amp; delivery history
+            </button>
+            <button class="btn btn-danger" type="submit" name="action" value="reset_demo"
+                    data-confirm="Reset the whole demo? Restores the 38 seeded vendors, the 75-PO batch, and the demo password. Everything you added is lost.">
+                Reset demo data
+            </button>
+            <span class="hint">Reset puts the password back to <span class="mono">BgtDemo!2026</span>.</span>
         </form>
     </div>
 
