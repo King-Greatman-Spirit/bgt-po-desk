@@ -1,0 +1,40 @@
+1
+00:00:00,000 --> 00:00:09,610
+BGT PO Desk
+
+2
+00:00:09,610 --> 00:00:25,360
+75 POs to 38 vendors: 2,850 copies
+
+3
+00:00:25,360 --> 00:00:29,640
+Sign in
+
+4
+00:00:29,640 --> 00:00:38,700
+Overview: the state of everything
+
+5
+00:00:38,700 --> 00:00:48,240
+Vendor master: one code, one email
+
+6
+00:00:48,240 --> 00:01:00,220
+Upload: PDFs plus the manifest
+
+7
+00:01:00,220 --> 00:01:09,040
+Every PO has a status
+
+8
+00:01:09,040 --> 00:01:21,310
+One PO: what happened, and what was read
+
+9
+00:01:21,310 --> 00:01:32,450
+Demo mode: emails saved, not sent
+
+10
+00:01:32,450 --> 00:01:41,310
+One PO. One vendor. One receipt.
+

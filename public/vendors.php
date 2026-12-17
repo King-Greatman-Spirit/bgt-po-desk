@@ -47,6 +47,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('vendors.php');
     }
 
+    if ($action === 'bulk_delete' || $action === 'bulk_deactivate') {
+        $ids = array_values(array_filter(array_map('intval', (array) ($_POST['ids'] ?? []))));
+
+        if (!$ids) {
+            flash('warn', 'Nothing was selected.');
+            redirect('vendors.php');
+        }
+
+        if ($action === 'bulk_deactivate') {
+            $marks = implode(',', array_fill(0, count($ids), '?'));
+            $pdo->prepare("UPDATE vendors SET is_active = 0 WHERE id IN ($marks)")->execute($ids);
+            flash('success', count($ids) . ' vendor(s) deactivated.');
+            redirect('vendors.php');
+        }
+
+        $deleted = 0;
+        $kept = [];
+
+        foreach ($ids as $id) {
+            $stmt = $pdo->prepare('SELECT code FROM vendors WHERE id = ?');
+            $stmt->execute([$id]);
+            $code = $stmt->fetchColumn();
+            if ($code === false) {
+                continue;
+            }
+
+            $stmt = $pdo->prepare('SELECT COUNT(*) FROM pos WHERE vendor_id = ?');
+            $stmt->execute([$id]);
+            $poCount = (int) $stmt->fetchColumn();
+
+            $stmt = $pdo->prepare('SELECT COUNT(*) FROM deliveries WHERE vendor_id = ?');
+            $stmt->execute([$id]);
+            $deliveryCount = (int) $stmt->fetchColumn();
+
+            if ($poCount > 0 || $deliveryCount > 0) {
+                $kept[] = $code;
+                continue;
+            }
+
+            $pdo->prepare('DELETE FROM vendors WHERE id = ?')->execute([$id]);
+            $deleted++;
+        }
+
+        $message = $deleted . ' vendor(s) deleted.';
+        if ($kept) {
+            $message .= ' Kept ' . count($kept) . ' with purchase order or delivery history ('
+                . implode(', ', array_slice($kept, 0, 5)) . (count($kept) > 5 ? '…' : '')
+                . ') — deactivate those instead.';
+        }
+        flash($kept ? 'warn' : 'success', $message);
+        redirect('vendors.php');
+    }
+
     if ($action === 'delete') {
         $id = (int) ($_POST['id'] ?? 0);
 
@@ -203,14 +256,26 @@ page_start('Vendors', 'vendors', 'vendors');
     <?php if (!$vendors): ?>
         <div class="empty"><strong>No vendors</strong>Add one on the left, or import a CSV.</div>
     <?php else: ?>
+        <form id="bulk" method="post" class="row bulk-bar">
+            <?= csrf_field() ?>
+            <span class="muted small" id="bulk-count">0 selected</span>
+            <button class="btn btn-sm" type="submit" name="action" value="bulk_deactivate">Deactivate selected</button>
+            <button class="btn btn-sm btn-danger" type="submit" name="action" value="bulk_delete"
+                    data-confirm="Delete the selected vendors? Vendors with purchase order history are kept.">Delete selected</button>
+        </form>
+
         <div class="table-scroll">
             <table>
                 <thead>
-                    <tr><th>Code</th><th>Name</th><th>Email</th><th>Status</th><th class="right">Actions</th></tr>
+                    <tr>
+                        <th style="width:36px"><input type="checkbox" id="select-all" title="Select all"></th>
+                        <th>Code</th><th>Name</th><th>Email</th><th>Status</th><th class="right">Actions</th>
+                    </tr>
                 </thead>
                 <tbody>
                 <?php foreach ($vendors as $v): ?>
                     <tr>
+                        <td><input type="checkbox" class="row-check" name="ids[]" value="<?= (int) $v['id'] ?>" form="bulk"></td>
                         <td class="mono"><?= h($v['code']) ?></td>
                         <td><?= h($v['name']) ?></td>
                         <td><?= h($v['email']) ?></td>

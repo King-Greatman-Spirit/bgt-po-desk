@@ -42,6 +42,7 @@ BGT/
 │   ├── vendors-template.csv
 │   └── manifest-template.csv
 ├── samples/         fake but real PDFs (incl. a scanned one) + CSV templates
+├── public/demo/     narrated demo video (mp4), subtitles (srt), thumbnail
 ├── tests/run.php    dependency-free test suite
 ├── tools/           make_samples.php · ocr_check.php · build_audio.php
 ├── seed.php         reset + create the demo company

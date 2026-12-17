@@ -28,6 +28,25 @@ document.addEventListener('submit', (event) => {
   }
 });
 
+/* Vendor list: select all + live count --------------------------- */
+
+const selectAll = document.querySelector('#select-all');
+const rowChecks = [...document.querySelectorAll('.row-check')];
+const bulkCount = document.querySelector('#bulk-count');
+
+const updateBulkCount = () => {
+  const n = rowChecks.filter((c) => c.checked).length;
+  if (bulkCount) bulkCount.textContent = n + ' selected';
+  if (selectAll) selectAll.checked = n > 0 && n === rowChecks.length;
+};
+
+selectAll?.addEventListener('change', () => {
+  rowChecks.forEach((c) => { c.checked = selectAll.checked; });
+  updateBulkCount();
+});
+
+rowChecks.forEach((c) => c.addEventListener('change', updateBulkCount));
+
 /* Help guide audio ------------------------------------------------ */
 
 const players = [...document.querySelectorAll('.audio-block audio')];

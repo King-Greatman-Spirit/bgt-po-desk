@@ -375,6 +375,17 @@ input:focus, select:focus, textarea:focus {
 .history { margin-top: 6px; font-size: 12px; color: var(--muted); }
 .history .bar { margin-top: 4px; }
 
+.bulk-bar {
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: #f8faff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.bulk-bar #bulk-count { min-width: 90px; }
+input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--navy); cursor: pointer; }
+
 .help-grid {
   display: grid;
   grid-template-columns: 228px minmax(0, 1fr);
