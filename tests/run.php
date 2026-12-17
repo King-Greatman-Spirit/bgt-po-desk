@@ -58,6 +58,19 @@ check('find_vendor_by_name exact', (find_vendor_by_name('Atlas Demo Supplies LTD
 check('find_vendor_by_name tolerates LIMITED', (find_vendor_by_name('Atlas Demo Supplies Limited')['code'] ?? '') === 'V-9001');
 check('find_vendor_by_name rejects short junk', find_vendor_by_name('LTD') === null);
 
+section('Email cells');
+check('first_valid_email picks from a list', first_valid_email('a@x.com, b@y.com') === 'a@x.com');
+check('first_valid_email repairs a spaced address', first_valid_email('williamplumbing global@yahoo.com') === 'global@yahoo.com');
+check('first_valid_email rejects junk', first_valid_email('not-an-email') === '');
+
+$csv = tempnam(sys_get_temp_dir(), 'bgt-csv-');
+file_put_contents($csv, "code,name,email\nV-7001,Alpha Ltd,a@alpha.example\nV-7002,Beta Ltd,\"beta1@b.example, beta2@b.example\"\nV-7003,Gamma Ltd,gammamail\n");
+[$added, $updated, $skipped, $noEmail] = import_vendors_csv($csv);
+unlink($csv);
+check('import keeps every vendor', $added === 3 && $skipped === 0, "added=$added skipped=$skipped");
+check('import takes the first valid email', (find_vendor('V-7002')['email'] ?? '') === 'beta1@b.example');
+check('import keeps vendor with unusable email', $noEmail === 1 && find_vendor('V-7003') !== null && (find_vendor('V-7003')['email'] ?? 'x') === '');
+
 $names = extract_vendor_names("VENDOR:\nAttn: Joy Izomor\nAtlas Demo Supplies LTD\nFCT, Abuja");
 check('extract_vendor_names finds the company line', in_array('Atlas Demo Supplies LTD', $names, true), implode(' | ', $names));
 

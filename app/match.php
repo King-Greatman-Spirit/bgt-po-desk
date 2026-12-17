@@ -286,6 +286,70 @@ function normalise_code(string $value): string
     return strtoupper(trim($value, " \t\n\r\0\x0B:;.,#"));
 }
 
+/**
+ * Spreadsheet email cells often hold several addresses ("a@x.com, b@y.com")
+ * or stray spaces. Return the first address that is actually valid.
+ */
+function first_valid_email(string $raw): string
+{
+    foreach (preg_split('/[\s,;]+/', $raw) ?: [] as $candidate) {
+        if (filter_var($candidate, FILTER_VALIDATE_EMAIL)) {
+            return $candidate;
+        }
+    }
+
+    return '';
+}
+
+/**
+ * Import vendors from a CSV with code,name,email columns. Existing codes
+ * are updated; a vendor is never dropped because its email is messy.
+ * Returns [added, updated, skipped, no_email].
+ */
+function import_vendors_csv(string $file): array
+{
+    $pdo = getDB();
+    [$added, $updated, $skipped, $noEmail] = [0, 0, 0, 0];
+
+    $fh = @fopen($file, 'r');
+    if ($fh === false) {
+        return [0, 0, 0, 0];
+    }
+
+    $head = fgetcsv($fh) ?: [];
+    $head = array_map(static fn($c) => strtolower(trim((string) $c)), $head);
+    $ix = array_flip($head);
+
+    while (($row = fgetcsv($fh)) !== false) {
+        $code = normalise_code((string) ($row[$ix['code'] ?? -1] ?? ''));
+        $name = trim((string) ($row[$ix['name'] ?? -1] ?? ''));
+        $rawEmail = trim((string) ($row[$ix['email'] ?? -1] ?? ''));
+        $email = first_valid_email($rawEmail);
+
+        if ($code === '') {
+            $skipped++;
+            continue;
+        }
+        if ($rawEmail !== '' && $email === '') {
+            $noEmail++;
+        }
+
+        $existing = find_vendor($code);
+        if ($existing) {
+            $pdo->prepare('UPDATE vendors SET name = ?, email = ? WHERE id = ?')
+                ->execute([$name ?: $existing['name'], $email !== '' ? $email : $existing['email'], $existing['id']]);
+            $updated++;
+        } else {
+            $pdo->prepare('INSERT INTO vendors (code, name, email) VALUES (?, ?, ?)')
+                ->execute([$code, $name ?: $code, $email]);
+            $added++;
+        }
+    }
+    fclose($fh);
+
+    return [$added, $updated, $skipped, $noEmail];
+}
+
 function find_vendor(?string $code): ?array
 {
     if ($code === null || $code === '') {

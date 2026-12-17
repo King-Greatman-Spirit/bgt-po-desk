@@ -132,36 +132,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'import' && isset($_FILES['csv'])) {
         $tmp = $_FILES['csv']['tmp_name'] ?? '';
-        [$added, $updated, $skipped] = [0, 0, 0];
 
-        if ($tmp && ($fh = fopen($tmp, 'r')) !== false) {
-            $head = fgetcsv($fh) ?: [];
-            $head = array_map(static fn($c) => strtolower(trim((string) $c)), $head);
-            $ix = array_flip($head);
-
-            while (($row = fgetcsv($fh)) !== false) {
-                $code = normalise_code((string) ($row[$ix['code'] ?? -1] ?? ''));
-                $name = trim((string) ($row[$ix['name'] ?? -1] ?? ''));
-                $email = trim((string) ($row[$ix['email'] ?? -1] ?? ''));
-
-                if ($code === '' || ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL))) {
-                    $skipped++;
-                    continue;
-                }
-
-                $existing = find_vendor($code);
-                if ($existing) {
-                    $pdo->prepare('UPDATE vendors SET name = ?, email = ? WHERE id = ?')
-                        ->execute([$name ?: $existing['name'], $email, $existing['id']]);
-                    $updated++;
-                } else {
-                    $pdo->prepare('INSERT INTO vendors (code, name, email) VALUES (?, ?, ?)')
-                        ->execute([$code, $name ?: $code, $email]);
-                    $added++;
-                }
+        if ($tmp && is_uploaded_file($tmp)) {
+            [$added, $updated, $skipped, $noEmail] = import_vendors_csv($tmp);
+            $message = "Import finished: $added added, $updated updated, $skipped skipped.";
+            if ($noEmail > 0) {
+                $message .= " $noEmail had no usable email and were imported without one.";
             }
-            fclose($fh);
-            flash('success', "Import finished: $added added, $updated updated, $skipped skipped.");
+            flash('success', $message);
         } else {
             flash('error', 'Could not read that file.');
         }
@@ -233,6 +211,8 @@ page_start('Vendors', 'vendors', 'vendors');
     <div class="card">
         <h2>Import from CSV</h2>
         <p class="muted small mt">Columns: <span class="mono">code, name, email</span>. Existing codes are updated, new ones added.</p>
+        <p class="muted small">Have an Excel file? Convert it first:
+            <span class="mono">python tools\xlsx_to_vendors_csv.py "vendors.xlsx" vendors.csv</span></p>
         <form method="post" enctype="multipart/form-data" class="stack">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="import">
