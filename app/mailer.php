@@ -28,7 +28,7 @@ function send_mail(string $toEmail, string $toName, string $subject, string $htm
         $copyHtml = '<p style="color:#667">Copy of the email sent to ' . $toEmail . '.</p>' . $html;
 
         $copyResult = $driver === 'smtp'
-            ? smtp_send_mail($copy, 'BGT records', $copySubject, $copyHtml, $attachments)
+            ? smtp_send_mail($copy, 'BGT records', $copySubject, $copyHtml, $attachments, gmail_account())
             : log_send_mail($copy, 'BGT records', $copySubject, $copyHtml, $attachments);
 
         $result['detail'] .= $copyResult['ok']
@@ -48,6 +48,16 @@ function copy_to_email(): string
 {
     $copy = trim((string) setting('mail_copy_to', ''));
     return filter_var($copy, FILTER_VALIDATE_EMAIL) ? $copy : '';
+}
+
+/**
+ * The SMTP login, when it is a real address. The copy is sent from this
+ * account so Gmail trusts it (no foreign sender domain).
+ */
+function gmail_account(): ?string
+{
+    $user = trim((string) setting('smtp_user', ''));
+    return filter_var($user, FILTER_VALIDATE_EMAIL) ? $user : null;
 }
 
 /* ------------------------------------------------------------
@@ -74,10 +84,10 @@ function log_send_mail(string $toEmail, string $toName, string $subject, string 
     return ['ok' => true, 'detail' => 'Demo mode: written to storage/outbox/' . basename($dir) . '/' . basename($file)];
 }
 
-function build_eml(string $toEmail, string $toName, string $subject, string $html, array $attachments): string
+function build_eml(string $toEmail, string $toName, string $subject, string $html, array $attachments, ?string $fromEmail = null): string
 {
     $boundary = 'bgt_' . bin2hex(random_bytes(8));
-    $from = setting('mail_from', 'purchase.orders@bgt.example');
+    $from = $fromEmail ?: setting('mail_from', 'purchase.orders@bgt.example');
     $fromName = trim((string) setting('mail_from_name', '')) ?: 'BGT Procurement';
 
     $head = [
@@ -113,14 +123,14 @@ function build_eml(string $toEmail, string $toName, string $subject, string $htm
  * Driver: smtp
  * ---------------------------------------------------------- */
 
-function smtp_send_mail(string $toEmail, string $toName, string $subject, string $html, array $attachments): array
+function smtp_send_mail(string $toEmail, string $toName, string $subject, string $html, array $attachments = [], ?string $fromEmail = null): array
 {
     $host = (string) setting('smtp_host', '');
     $port = (int) setting('smtp_port', '587');
     $secure = (string) setting('smtp_secure', 'tls');
     $user = (string) setting('smtp_user', '');
     $pass = (string) setting('smtp_pass', '');
-    $from = (string) setting('mail_from', '');
+    $from = $fromEmail ?: (string) setting('mail_from', '');
 
     if ($host === '' || $from === '') {
         return ['ok' => false, 'detail' => 'SMTP is not configured'];
@@ -157,7 +167,7 @@ function smtp_send_mail(string $toEmail, string $toName, string $subject, string
         smtp_cmd($fp, 'RCPT TO:<' . $toEmail . '>', [250, 251]);
         smtp_cmd($fp, 'DATA', [354]);
 
-        $message = build_eml($toEmail, $toName, $subject, $html, $attachments);
+        $message = build_eml($toEmail, $toName, $subject, $html, $attachments, $fromEmail);
         $message = preg_replace('/^\./m', '..', $message) ?? $message;
         fwrite($fp, $message . "\r\n.\r\n");
         $reply = smtp_expect($fp, [250]);
