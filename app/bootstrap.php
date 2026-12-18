@@ -29,6 +29,7 @@ require_once BGT_APP . '/auth.php';
 require_once BGT_APP . '/pdf.php';
 require_once BGT_APP . '/mailer.php';
 require_once BGT_APP . '/match.php';
+require_once BGT_APP . '/xlsx.php';
 
 /* ------------------------------------------------------------
  * Output helpers

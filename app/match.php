@@ -371,32 +371,24 @@ function find_vendor_by_exact_name(string $name): ?array
 }
 
 /**
- * Import vendors from a CSV with code,name,email[,category] columns.
- * Existing vendors are updated (by code, then by exact name); a vendor is
- * never dropped because its email is messy. Returns [added, updated, skipped, no_email].
+ * Import vendors from CSV rows (or the xlsx reader's rows):
+ * code, name, email, category. Existing vendors are updated (by exact
+ * name, then by code); a vendor is never dropped because its email is
+ * messy. Returns [added, updated, skipped, no_email].
  */
-function import_vendors_csv(string $file): array
+function import_vendor_rows(array $rows): array
 {
     $pdo = getDB();
     [$added, $updated, $skipped, $noEmail] = [0, 0, 0, 0];
 
-    $fh = @fopen($file, 'r');
-    if ($fh === false) {
-        return [0, 0, 0, 0];
-    }
-
-    $head = fgetcsv($fh) ?: [];
-    $head = array_map(static fn($c) => strtolower(trim((string) $c)), $head);
-    $ix = array_flip($head);
-
-    while (($row = fgetcsv($fh)) !== false) {
-        $code = normalise_code((string) ($row[$ix['code'] ?? -1] ?? ''));
-        $name = trim((string) ($row[$ix['name'] ?? -1] ?? ''));
-        $rawEmail = trim((string) ($row[$ix['email'] ?? -1] ?? ''));
+    foreach ($rows as $row) {
+        $code = normalise_code((string) ($row['code'] ?? ''));
+        $name = trim((string) ($row['name'] ?? ''));
+        $rawEmail = trim((string) ($row['email'] ?? ''));
         $email = first_valid_email($rawEmail);
-        $category = trim((string) ($row[$ix['category'] ?? -1] ?? ''));
+        $category = trim((string) ($row['category'] ?? ''));
 
-        if ($code === '') {
+        if ($code === '' && $name === '') {
             $skipped++;
             continue;
         }
@@ -404,7 +396,11 @@ function import_vendors_csv(string $file): array
             $noEmail++;
         }
 
-        $existing = find_vendor($code) ?? find_vendor_by_exact_name($name);
+        $existing = $name !== '' ? find_vendor_by_exact_name($name) : null;
+        if ($existing === null && $code !== '') {
+            $existing = find_vendor($code);
+        }
+
         if ($existing) {
             $pdo->prepare('UPDATE vendors SET name = ?, email = ?, category = ? WHERE id = ?')
                 ->execute([
@@ -416,13 +412,56 @@ function import_vendors_csv(string $file): array
             $updated++;
         } else {
             $pdo->prepare('INSERT INTO vendors (code, name, email, category) VALUES (?, ?, ?, ?)')
-                ->execute([$code, $name ?: $code, $email, $category !== '' ? $category : null]);
+                ->execute([free_vendor_code($code), $name ?: $code, $email, $category !== '' ? $category : null]);
             $added++;
         }
     }
-    fclose($fh);
 
     return [$added, $updated, $skipped, $noEmail];
+}
+
+/** A vendor code that is not taken yet: the wanted one, or the next V- number. */
+function free_vendor_code(string $wanted): string
+{
+    if ($wanted !== '' && find_vendor($wanted) === null) {
+        return $wanted;
+    }
+
+    $max = 0;
+    foreach (getDB()->query("SELECT code FROM vendors WHERE code LIKE 'V-%'") as $row) {
+        $max = max($max, (int) substr((string) $row['code'], 2));
+    }
+
+    return sprintf('V-%04d', $max + 1);
+}
+
+/**
+ * Import vendors from a CSV file with code,name,email[,category] columns.
+ * Returns [added, updated, skipped, no_email].
+ */
+function import_vendors_csv(string $file): array
+{
+    $fh = @fopen($file, 'r');
+    if ($fh === false) {
+        return [0, 0, 0, 0];
+    }
+
+    $head = fgetcsv($fh) ?: [];
+    $head = array_map(static fn($c) => strtolower(trim((string) $c)), $head);
+    $ix = array_flip($head);
+
+    $rows = [];
+    while (($row = fgetcsv($fh)) !== false) {
+        $rows[] = [
+            'code'     => (string) ($row[$ix['code'] ?? -1] ?? ''),
+            'name'     => (string) ($row[$ix['name'] ?? -1] ?? ''),
+            'email'    => (string) ($row[$ix['email'] ?? -1] ?? ''),
+            'category' => (string) ($row[$ix['category'] ?? -1] ?? ''),
+        ];
+    }
+    fclose($fh);
+
+    return import_vendor_rows($rows);
 }
 
 function find_vendor(?string $code): ?array

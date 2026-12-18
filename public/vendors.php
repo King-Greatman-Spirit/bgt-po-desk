@@ -97,16 +97,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'import' && isset($_FILES['csv'])) {
         $tmp = $_FILES['csv']['tmp_name'] ?? '';
+        $original = (string) ($_FILES['csv']['name'] ?? '');
+        $counts = null;
 
         if ($tmp && is_uploaded_file($tmp)) {
-            [$added, $updated, $skipped, $noEmail] = import_vendors_csv($tmp);
+            if (str_ends_with(strtolower($original), '.xlsx')) {
+                $work = BGT_STORAGE . '/tmp/import-' . bin2hex(random_bytes(4)) . '.xlsx';
+                if (move_uploaded_file($tmp, $work)) {
+                    $rows = xlsx_vendor_rows($work);
+                    @unlink($work);
+                    $counts = import_vendor_rows($rows);
+                }
+            } else {
+                $counts = import_vendors_csv($tmp);
+            }
+        }
+
+        if ($counts === null || array_sum($counts) === 0) {
+            flash('error', 'Nothing could be read from that file. Use an Excel (.xlsx) or CSV file with vendor rows.');
+        } else {
+            [$added, $updated, $skipped, $noEmail] = $counts;
             $message = "Import finished: $added added, $updated updated, $skipped skipped.";
             if ($noEmail > 0) {
                 $message .= " $noEmail had no usable email and were imported without one.";
             }
             flash('success', $message);
-        } else {
-            flash('error', 'Could not read that file.');
         }
         redirect('vendors.php');
     }
@@ -210,14 +225,12 @@ page_start('Vendors', 'vendors', 'vendors');
     </div>
 
     <div class="card">
-        <h2>Import from CSV</h2>
-        <p class="muted small mt">Columns: <span class="mono">code, name, email, category</span>. Existing codes are updated, new ones added.</p>
-        <p class="muted small">Have an Excel file? Convert it first:
-            <span class="mono">python tools\xlsx_to_vendors_csv.py "vendors.xlsx" vendors.csv</span></p>
+        <h2>Import vendors</h2>
+        <p class="muted small mt">Excel (<span class="mono">.xlsx</span>) or CSV with <span class="mono">code, name, email, category</span>. Existing vendors are updated, new ones added.</p>
         <form method="post" enctype="multipart/form-data" class="stack">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="import">
-            <input type="file" name="csv" accept=".csv,text/csv" required>
+            <input type="file" name="csv" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
             <button class="btn" type="submit">Import vendors</button>
         </form>
         <p class="muted small">The vendor master is the only source of truth for who receives a PO. One record per vendor.</p>
