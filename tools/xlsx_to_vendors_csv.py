@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+﻿#!/usr/bin/env python
 """
 Convert a BGT vendor spreadsheet (.xlsx) to the CSV the app imports.
 
@@ -67,8 +67,11 @@ def main() -> int:
                 order.append(key)
             if "@" in email and not vendors[key]["email"]:
                 vendors[key]["email"] = email
-            if category and not vendors[key]["category"]:
-                vendors[key]["category"] = category
+            if category:
+                cats = [c for c in vendors[key]["category"].split(";") if c]
+                if category not in cats:
+                    cats.append(category)
+                    vendors[key]["category"] = ";".join(cats)
 
     with open(dst, "w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)

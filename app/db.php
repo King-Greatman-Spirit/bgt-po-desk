@@ -236,3 +236,25 @@ function delete_vendor(int $id): array
 
     return [count($ids), $deliveries, $files];
 }
+
+/**
+ * Delete one purchase order: its delivery records and the stored PDF.
+ */
+function delete_po(int $id): bool
+{
+    $pdo = getDB();
+
+    $stmt = $pdo->prepare('SELECT file_path FROM pos WHERE id = ?');
+    $stmt->execute([$id]);
+    $path = $stmt->fetchColumn();
+
+    if ($path === false) {
+        return false;
+    }
+
+    $pdo->prepare('DELETE FROM deliveries WHERE po_id = ?')->execute([$id]);
+    $pdo->prepare('DELETE FROM pos WHERE id = ?')->execute([$id]);
+    delete_po_file((string) $path);
+
+    return true;
+}

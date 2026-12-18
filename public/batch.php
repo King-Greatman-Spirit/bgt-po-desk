@@ -45,6 +45,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash($result['ok'] ? 'success' : 'error', 'Resend: ' . $result['detail']);
     }
 
+    if ($action === 'delete_po') {
+        delete_po((int) ($_POST['po_id'] ?? 0));
+        flash('success', 'Purchase order deleted, with its delivery records.');
+        redirect('batch.php?id=' . $batchId);
+    }
+
     if ($action === 'delete') {
         [$pos, $deliveries] = delete_batch($batchId);
         flash(
@@ -200,6 +206,7 @@ page_start('Batch · ' . $batch['label'], 'dashboard', 'batch');
                         <td class="right"><?= (int) $po['attempts'] ?></td>
                         <td class="small muted nowrap"><?= h(fmt_dt($po['sent_at'] ?: $po['created_at'])) ?></td>
                         <td class="right nowrap">
+                            <a class="btn btn-sm" href="po.php?id=<?= (int) $po['id'] ?>">View</a>
                             <?php if ($po['status'] === 'sent'): ?>
                                 <form method="post" style="display:inline">
                                     <?= csrf_field() ?>
@@ -218,6 +225,14 @@ page_start('Batch · ' . $batch['label'], 'dashboard', 'batch');
                                     <button class="btn btn-sm" type="submit">Try now</button>
                                 </form>
                             <?php endif; ?>
+                            <form method="post" style="display:inline">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="batch_id" value="<?= $batchId ?>">
+                                <input type="hidden" name="po_id" value="<?= (int) $po['id'] ?>">
+                                <input type="hidden" name="action" value="delete_po">
+                                <button class="btn btn-sm btn-danger" type="submit"
+                                        data-confirm="Delete this PO and its delivery records?">Delete</button>
+                            </form>
                         </td>
                     </tr>
                 <?php endforeach; ?>

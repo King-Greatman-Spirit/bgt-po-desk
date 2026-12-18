@@ -21,6 +21,34 @@ if (!$po) {
     redirect('index.php');
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    $action = (string) ($_POST['action'] ?? '');
+
+    if ($action === 'save') {
+        $poNo = normalise_code((string) ($_POST['po_no'] ?? ''));
+        $vendorId = (int) ($_POST['vendor_id'] ?? 0);
+
+        $pdo->prepare('UPDATE pos SET po_no = ?, vendor_id = ? WHERE id = ?')
+            ->execute([$poNo !== '' ? $poNo : null, $vendorId > 0 ? $vendorId : null, $po['id']]);
+
+        if ($vendorId > 0 && $po['status'] === 'unmatched') {
+            $pdo->prepare("UPDATE pos SET status = 'pending', last_error = NULL WHERE id = ?")->execute([$po['id']]);
+        }
+
+        flash('success', 'PO details saved.');
+        redirect('po.php?id=' . $po['id']);
+    }
+
+    if ($action === 'delete') {
+        delete_po((int) $po['id']);
+        flash('success', 'Purchase order deleted, with its delivery records.');
+        redirect('batch.php?id=' . $po['batch_id']);
+    }
+}
+
+$allVendors = $pdo->query('SELECT id, code, name FROM vendors ORDER BY name')->fetchAll();
+
 $stmt = $pdo->prepare('SELECT * FROM deliveries WHERE po_id = ? ORDER BY id DESC');
 $stmt->execute([$po['id']]);
 $deliveries = $stmt->fetchAll();
@@ -73,9 +101,41 @@ page_start('PO · ' . ($po['po_no'] ?: ('#' . $po['id'])), 'dashboard', 'po');
             </table>
         </div>
 
-        <div class="row mt">
-            <a class="btn btn-sm" href="download.php?type=pdf&id=<?= (int) $po['id'] ?>" target="_blank">Open PDF</a>
-        </div>
+        <form method="post" class="stack mt">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="save">
+
+            <div class="grid-2">
+                <div class="field">
+                    <label for="po_no">PO number</label>
+                    <input id="po_no" name="po_no" type="text" value="<?= h($po['po_no'] ?? '') ?>" placeholder="e.g. 9004">
+                    <span class="hint">Correct it here when the document did not give one.</span>
+                </div>
+                <div class="field">
+                    <label for="vendor_id">Vendor</label>
+                    <select id="vendor_id" name="vendor_id">
+                        <option value="0">— not matched —</option>
+                        <?php foreach ($allVendors as $v): ?>
+                            <option value="<?= (int) $v['id'] ?>" <?= (int) ($po['vendor_id'] ?? 0) === (int) $v['id'] ? 'selected' : '' ?>>
+                                <?= h($v['name']) ?> (<?= h($v['code']) ?>)
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row">
+                <button class="btn btn-primary" type="submit">Save details</button>
+                <a class="btn" href="download.php?type=pdf&id=<?= (int) $po['id'] ?>" target="_blank">Open PDF</a>
+            </div>
+        </form>
+
+        <form method="post" class="mt">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="delete">
+            <button class="btn btn-danger" type="submit"
+                    data-confirm="Delete this purchase order and its delivery records?">Delete this PO</button>
+        </form>
     </div>
 
     <div class="card">
@@ -100,6 +160,17 @@ page_start('PO · ' . ($po['po_no'] ?: ('#' . $po['id'])), 'dashboard', 'po');
             </div>
         <?php endif; ?>
     </div>
+</div>
+
+<div class="card">
+    <div class="card-head">
+        <h2>The document</h2>
+        <span class="spacer"></span>
+        <a class="btn btn-sm" href="download.php?type=pdf&id=<?= (int) $po['id'] ?>" target="_blank">Open in a new tab</a>
+    </div>
+    <embed class="mt" src="download.php?type=pdf&id=<?= (int) $po['id'] ?>" type="application/pdf"
+           style="width:100%;height:640px;border:0;border-radius:8px">
+    <p class="muted small">If the preview stays blank, use “Open in a new tab”.</p>
 </div>
 
 <div class="card">

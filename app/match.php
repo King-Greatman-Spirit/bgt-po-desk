@@ -371,6 +371,38 @@ function find_vendor_by_exact_name(string $name): ?array
 }
 
 /**
+ * Split a stored category value ("A;B") into a clean list.
+ */
+function category_list(?string $value): array
+{
+    $out = [];
+    foreach (explode(';', (string) $value) as $part) {
+        $part = trim(preg_replace('/\s+/', ' ', $part) ?? $part);
+        if ($part !== '' && !in_array($part, $out, true)) {
+            $out[] = $part;
+        }
+    }
+    return $out;
+}
+
+/**
+ * Join category values into one deduplicated "A;B" string. A vendor can
+ * be listed under several headings in the spreadsheet; it keeps them all.
+ */
+function merge_categories(?string ...$values): string
+{
+    $all = [];
+    foreach ($values as $value) {
+        foreach (category_list($value) as $category) {
+            if (!in_array($category, $all, true)) {
+                $all[] = $category;
+            }
+        }
+    }
+    return implode(';', $all);
+}
+
+/**
  * Import vendors from CSV rows (or the xlsx reader's rows):
  * code, name, email, category. Existing vendors are updated (by exact
  * name, then by code); a vendor is never dropped because its email is
@@ -406,13 +438,13 @@ function import_vendor_rows(array $rows): array
                 ->execute([
                     $name ?: $existing['name'],
                     $email !== '' ? $email : $existing['email'],
-                    $category !== '' ? $category : $existing['category'],
+                    merge_categories($existing['category'], $category),
                     $existing['id'],
                 ]);
             $updated++;
         } else {
             $pdo->prepare('INSERT INTO vendors (code, name, email, category) VALUES (?, ?, ?, ?)')
-                ->execute([free_vendor_code($code), $name ?: $code, $email, $category !== '' ? $category : null]);
+                ->execute([free_vendor_code($code), $name ?: $code, $email, merge_categories($category) ?: null]);
             $added++;
         }
     }
@@ -420,8 +452,7 @@ function import_vendor_rows(array $rows): array
     return [$added, $updated, $skipped, $noEmail];
 }
 
-/** A vendor code that is not taken yet: the wanted one, or the next V- number. */
-function free_vendor_code(string $wanted): string
+/** A vendor code that is not taken yet: the wanted one, or the next V- number. */function free_vendor_code(string $wanted): string
 {
     if ($wanted !== '' && find_vendor($wanted) === null) {
         return $wanted;

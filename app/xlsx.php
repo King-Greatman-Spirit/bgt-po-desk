@@ -137,9 +137,7 @@ function xlsx_vendor_rows(string $file): array
             if (str_contains($email, '@') && $vendors[$key]['email'] === '') {
                 $vendors[$key]['email'] = $email;
             }
-            if ($category !== '' && $vendors[$key]['category'] === '') {
-                $vendors[$key]['category'] = $category;
-            }
+            $vendors[$key]['category'] = merge_categories($vendors[$key]['category'], $category);
         }
     }
 

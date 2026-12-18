@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $code = normalise_code((string) ($_POST['code'] ?? ''));
         $name = trim((string) ($_POST['name'] ?? ''));
         $email = trim((string) ($_POST['email'] ?? ''));
-        $category = trim((string) ($_POST['category'] ?? ''));
+        $category = merge_categories((string) ($_POST['category'] ?? ''));
         $active = isset($_POST['is_active']) ? 1 : 0;
 
         if ($code === '' || $name === '' || ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL))) {
@@ -145,7 +145,7 @@ if ($search !== '') {
 }
 
 if ($category !== '') {
-    $where[] = "COALESCE(NULLIF(category, ''), 'Uncategorised') = ?";
+    $where[] = "instr(';' || COALESCE(NULLIF(category, ''), 'Uncategorised') || ';', ';' || ? || ';') > 0";
     $params[] = $category;
 }
 
@@ -157,10 +157,17 @@ $stmt = $pdo->prepare(
 $stmt->execute($params);
 $vendors = $stmt->fetchAll();
 
-$categories = $pdo->query(
-    "SELECT COALESCE(NULLIF(category, ''), 'Uncategorised') AS category, COUNT(*) AS n
-       FROM vendors GROUP BY 1 ORDER BY 1"
-)->fetchAll();
+$categoryCounts = [];
+foreach ($pdo->query('SELECT category FROM vendors') as $row) {
+    foreach (category_list($row['category']) ?: ['Uncategorised'] as $c) {
+        $categoryCounts[$c] = ($categoryCounts[$c] ?? 0) + 1;
+    }
+}
+ksort($categoryCounts);
+$categories = [];
+foreach ($categoryCounts as $c => $n) {
+    $categories[] = ['category' => $c, 'n' => $n];
+}
 
 page_start('Vendors', 'vendors', 'vendors');
 ?>
@@ -204,7 +211,7 @@ page_start('Vendors', 'vendors', 'vendors');
                     <label for="category">Category</label>
                     <input id="category" name="category" type="text" list="categories"
                            value="<?= h($editing['category'] ?? '') ?>" placeholder="e.g. Marine Equipment">
-                    <span class="hint">Groups the vendor list. Leave empty if unsure.</span>
+                    <span class="hint">Groups the vendor list. Use a semicolon (;) for several: A;B.</span>
                 </div>
             </div>
             <datalist id="categories">
@@ -280,7 +287,15 @@ page_start('Vendors', 'vendors', 'vendors');
                         <td><input type="checkbox" class="row-check" name="ids[]" value="<?= (int) $v['id'] ?>" form="bulk"></td>
                         <td class="mono"><?= h($v['code']) ?></td>
                         <td><?= h($v['name']) ?></td>
-                        <td><?= $v['category'] ? '<span class="badge pending">' . h($v['category']) . '</span>' : '<span class="muted small">—</span>' ?></td>
+                        <td>
+                            <?php if ($v['category']): ?>
+                                <?php foreach (category_list($v['category']) as $cat): ?>
+                                    <span class="badge pending"><?= h($cat) ?></span>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <span class="muted small">—</span>
+                            <?php endif; ?>
+                        </td>
                         <td><?= h($v['email']) ?></td>
                         <td>
                             <?php if ((int) $v['is_active'] === 1): ?>

@@ -71,6 +71,7 @@ check('import keeps every vendor', $added === 3 && $skipped === 0, "added=$added
 check('import takes the first valid email', (find_vendor('V-7002')['email'] ?? '') === 'beta1@b.example');
 check('import keeps vendor with unusable email', $noEmail === 1 && find_vendor('V-7003') !== null && (find_vendor('V-7003')['email'] ?? 'x') === '');
 check('import reads the category', (find_vendor('V-7001')['category'] ?? '') === 'Marine Equipment');
+check('categories merge without repeats', merge_categories('A; B', 'B', 'C') === 'A;B;C');
 
 $csv = tempnam(sys_get_temp_dir(), 'bgt-csv-');
 file_put_contents($csv, "code,name,email,category\nV-9999,Alpha Ltd,,Another Category\n");
@@ -81,6 +82,11 @@ check(
     $added === 0 && $updated === 1
         && (int) $pdo->query("SELECT COUNT(*) FROM vendors WHERE name = 'Alpha Ltd'")->fetchColumn() === 1,
     "added=$added updated=$updated"
+);
+check(
+    're-import keeps both categories',
+    (find_vendor('V-7001')['category'] ?? '') === 'Marine Equipment;Another Category',
+    (string) (find_vendor('V-7001')['category'] ?? '')
 );
 
 $names = extract_vendor_names("VENDOR:\nAttn: Joy Izomor\nAtlas Demo Supplies LTD\nFCT, Abuja");
@@ -178,6 +184,16 @@ check(
         && (int) $pdo->query("SELECT COUNT(*) FROM batches WHERE id = $batchId")->fetchColumn() === 0,
     "pos=$bPos deliveries=$bDel"
 );
+
+$pdo->exec("INSERT INTO batches (label) VALUES ('delete one test')");
+$oneBatch = (int) $pdo->lastInsertId();
+$pdo->prepare('INSERT INTO pos (batch_id, po_no, file_name, file_path) VALUES (?, ?, ?, ?)')
+    ->execute([$oneBatch, 'PO-ONE', 'one.pdf', 'one.pdf']);
+$onePo = (int) $pdo->lastInsertId();
+check('deleting one PO removes just it', delete_po($onePo)
+    && (int) $pdo->query("SELECT COUNT(*) FROM pos WHERE id = $onePo")->fetchColumn() === 0
+    && (int) $pdo->query("SELECT COUNT(*) FROM batches WHERE id = $oneBatch")->fetchColumn() === 1);
+delete_batch($oneBatch);
 
 /* ------------------------------------------------------------ */
 
