@@ -128,10 +128,14 @@ if ($ocrAvailable) {
 
 section('Email copy');
 setting_set('mail_copy_to', 'records@gmail.example');
+check('copy address is kept for the envelope', copy_to_email() === 'records@gmail.example');
 $eml = build_eml('vendor@example.com', 'Vendor', 'Test', '<p>Hi</p>', []);
-check('every email is BCC-copied to the saved address', str_contains($eml, 'Bcc: <records@gmail.example>'));
+check('the copy is never written into the email', !str_contains($eml, 'Bcc:') && !str_contains($eml, 'records@gmail.example'));
 setting_set('mail_copy_to', '');
-check('no copy when the address is empty', !str_contains(build_eml('vendor@example.com', 'V', 'T', 'x', []), 'Bcc:'));
+check('no copy when the address is empty', copy_to_email() === '');
+
+setting_set('mail_from_name', '');
+check('sender name falls back to BGT Procurement', str_contains(build_eml('v@example.com', 'V', 'T', 'x', []), 'From: BGT Procurement <'));
 
 section('Delivery');$stored = 'bgt-test-' . bin2hex(random_bytes(4)) . '.pdf';
 copy(__DIR__ . '/../samples/PO-2026-0410.pdf', BGT_STORAGE . '/pos/' . $stored);
