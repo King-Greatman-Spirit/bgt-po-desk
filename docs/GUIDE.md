@@ -73,8 +73,8 @@ That last panel is the honest one. If a file is a scan, it says so instead of in
 
 The single source of truth for who receives what.
 
-- **Add / edit** — code, name, email, active flag
-- **Import CSV** — `code, name, email`; existing codes update, new ones are added
+- **Add / edit** — code, name, email, category, active flag
+- **Import CSV** — `code, name, email, category`; existing codes update, new ones are added
 - **Deactivate** — keeps history, stops new deliveries
 
 Deactivating a vendor does **not** change POs already sent. Their log stays intact.

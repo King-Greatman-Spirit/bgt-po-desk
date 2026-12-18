@@ -64,12 +64,24 @@ check('first_valid_email repairs a spaced address', first_valid_email('williampl
 check('first_valid_email rejects junk', first_valid_email('not-an-email') === '');
 
 $csv = tempnam(sys_get_temp_dir(), 'bgt-csv-');
-file_put_contents($csv, "code,name,email\nV-7001,Alpha Ltd,a@alpha.example\nV-7002,Beta Ltd,\"beta1@b.example, beta2@b.example\"\nV-7003,Gamma Ltd,gammamail\n");
+file_put_contents($csv, "code,name,email,category\nV-7001,Alpha Ltd,a@alpha.example,Marine Equipment\nV-7002,Beta Ltd,\"beta1@b.example, beta2@b.example\"\nV-7003,Gamma Ltd,gammamail\n");
 [$added, $updated, $skipped, $noEmail] = import_vendors_csv($csv);
 unlink($csv);
 check('import keeps every vendor', $added === 3 && $skipped === 0, "added=$added skipped=$skipped");
 check('import takes the first valid email', (find_vendor('V-7002')['email'] ?? '') === 'beta1@b.example');
 check('import keeps vendor with unusable email', $noEmail === 1 && find_vendor('V-7003') !== null && (find_vendor('V-7003')['email'] ?? 'x') === '');
+check('import reads the category', (find_vendor('V-7001')['category'] ?? '') === 'Marine Equipment');
+
+$csv = tempnam(sys_get_temp_dir(), 'bgt-csv-');
+file_put_contents($csv, "code,name,email,category\nV-9999,Alpha Ltd,,Another Category\n");
+[$added, $updated] = import_vendors_csv($csv);
+unlink($csv);
+check(
+    're-import updates by name instead of duplicating',
+    $added === 0 && $updated === 1
+        && (int) $pdo->query("SELECT COUNT(*) FROM vendors WHERE name = 'Alpha Ltd'")->fetchColumn() === 1,
+    "added=$added updated=$updated"
+);
 
 $names = extract_vendor_names("VENDOR:\nAttn: Joy Izomor\nAtlas Demo Supplies LTD\nFCT, Abuja");
 check('extract_vendor_names finds the company line', in_array('Atlas Demo Supplies LTD', $names, true), implode(' | ', $names));
@@ -148,9 +160,30 @@ section('Batch stats');
 $stats = batch_stats($batchId);
 check('stats count each state', $stats['sent'] === 2 && $stats['unmatched'] === 1 && $stats['total'] === 3, json_encode($stats));
 
+section('Deleting');
+$badVendorId = (int) find_vendor('BGT-BAD')['id'];
+[$dPos, $dDel, $dFiles] = delete_vendor($badVendorId);
+check(
+    'deleting a vendor deletes its POs and delivery records',
+    find_vendor('BGT-BAD') === null
+        && (int) $pdo->query("SELECT COUNT(*) FROM pos WHERE vendor_id = $badVendorId")->fetchColumn() === 0
+        && $dPos === 1 && $dDel >= 1,
+    "pos=$dPos deliveries=$dDel files=$dFiles"
+);
+
+[$bPos, $bDel] = delete_batch($batchId);
+check(
+    'deleting a batch deletes its POs',
+    (int) $pdo->query("SELECT COUNT(*) FROM pos WHERE batch_id = $batchId")->fetchColumn() === 0
+        && (int) $pdo->query("SELECT COUNT(*) FROM batches WHERE id = $batchId")->fetchColumn() === 0,
+    "pos=$bPos deliveries=$bDel"
+);
+
 /* ------------------------------------------------------------ */
 
-unlink(BGT_STORAGE . '/pos/' . $stored);
+if (is_file(BGT_STORAGE . '/pos/' . $stored)) {
+    unlink(BGT_STORAGE . '/pos/' . $stored);
+}
 
 $pdo = null;
 closeDB();

@@ -16,7 +16,7 @@ All data here is fake, but the documents are real PDFs.
 
 | File | Columns | Used for |
 |---|---|---|
-| `vendors.csv` | `code, name, email` | vendor master import |
+| `vendors.csv` | `code, name, email, category` | vendor master import |
 | `manifest.csv` | `po_no, vendor_code` | exact PO → vendor matching |
 
 ## Try it

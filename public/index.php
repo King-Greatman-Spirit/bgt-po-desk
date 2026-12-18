@@ -96,7 +96,16 @@ page_start('Overview', 'dashboard', 'overview');
                             <div class="bar"><span class="s-sent" style="width:<?= $pct ?>%"></span></div>
                             <div class="small muted"><?= $pct ?>%</div>
                         </td>
-                        <td class="right"><a class="btn btn-sm" href="batch.php?id=<?= (int) $b['id'] ?>">Open</a></td>
+                        <td class="right nowrap">
+                            <a class="btn btn-sm" href="batch.php?id=<?= (int) $b['id'] ?>">Open</a>
+                            <form method="post" action="batch.php" style="display:inline">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="batch_id" value="<?= (int) $b['id'] ?>">
+                                <input type="hidden" name="action" value="delete">
+                                <button class="btn btn-sm btn-danger" type="submit"
+                                        data-confirm="Delete this batch? Its purchase orders and delivery records are deleted too.">Delete</button>
+                            </form>
+                        </td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>

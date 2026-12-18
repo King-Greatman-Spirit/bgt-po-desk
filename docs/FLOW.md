@@ -62,7 +62,7 @@ The operator's job, from arriving at the desk to having a receipt.
 
 ## First day (one-time setup)
 
-1. **Load the vendor master.** Vendors → import CSV with `code, name, email`.
+1. **Load the vendor master.** Vendors → import CSV with `code, name, email, category`.
    Every vendor code that appears on a PO must exist here, or that PO cannot send.
 2. **Check the sender.** The `mail_from` address is the mailbox POs will come from.
 3. **Confirm who can release a batch.** Decide before the first send.

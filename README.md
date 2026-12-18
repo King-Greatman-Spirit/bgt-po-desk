@@ -155,7 +155,7 @@ Copy the folder, point the domain at `public/`, ensure PHP 8.2+ with `pdo_sqlite
 1. Open **Settings** and change the admin password.
 2. In **Settings → Email delivery**, set the sender address and switch to **Live SMTP**, fill the server details, and press **Send test**.
 3. Configure SPF/DKIM on the sending domain, or deliver through Microsoft Graph from the company mailbox.
-4. Load the real vendor master (Vendors → CSV: `code, name, email`; template in `docs/`).
+4. Load the real vendor master (Vendors → CSV: `code, name, email, category`; template in `docs/`).
 5. In **Settings → Document reading**, tune the PO / vendor patterns against a real redacted PO using the try-it box.
 6. Install Tesseract + pdftoppm on the server if scanned POs are expected (Settings shows whether OCR is available).
 7. Serve over HTTPS.

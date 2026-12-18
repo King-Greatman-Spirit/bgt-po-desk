@@ -23,6 +23,19 @@ function extract_fields(string $text): array
             $poNos[] = normalise_code($raw);
         }
     }
+
+    /* The label can end the line ("P.O. #"), with the number below it.
+       Only a number-like value is accepted, so prose is never picked up. */
+    if (@preg_match_all(
+        '/\b(?:PO|P\.O\.|PURCHASE\s*ORDER)\s*(?:NO\.?|NUMBER|#)\s*[:\-]?\s*\R+\s*(\d{2,12}|[A-Z]{1,4}[-\/]\d{2,12})\b/i',
+        $text,
+        $m
+    )) {
+        foreach ($m[1] as $raw) {
+            $poNos[] = normalise_code($raw);
+        }
+    }
+
     if ($vendorPattern !== '' && @preg_match_all($vendorPattern, $text, $m)) {
         foreach ($m[1] as $raw) {
             $codes[] = normalise_code($raw);
@@ -241,6 +254,11 @@ function parse_po_details(string $text): array
 
     $patterns = [
         'Date'          => '/\b(?:DATE|DATED)\s*[:\-]?\s*([0-9]{1,4}[\/.\-][0-9]{1,2}[\/.\-][0-9]{1,4})/i',
+        'PR number'     => '/\bPR\s*(?:NO\.?|NUMBER|#)\s*[:\-]?\s*([A-Z0-9\-\/]{3,24})/i',
+        'Requisition #' => '/\bREQUISITION\s*#?\s*[:\-]?\s*([A-Z0-9\-\/]{3,24})/i',
+        'Delivery date' => '/\bDELIVERY\s*DATE\s*[:\-]?\s*([0-9]{1,4}[\/.\-][0-9]{1,2}[\/.\-][0-9]{1,4})/i',
+        'Validity'      => '/\bVALIDITY(?:\s*PERIOD)?\s*[:\-]?\s*([0-9]{1,4}[\/.\-][0-9]{1,2}[\/.\-][0-9]{1,4})/i',
+        'Project'       => '/\bPROJECT\s*[:\-]\s*(.+)/i',
         'Vendor name'   => '/\b(?:VENDOR|SUPPLIER)\s*NAME\s*[:\-]\s*(.+)/i',
         'Currency'      => '/\bCURRENCY\s*[:\-]?\s*([A-Z]{3})\b/i',
         'Buyer ref'     => '/\b(?:BUYER|REQUISITION)\s*(?:REF|NO\.?)\s*[:\-]?\s*([A-Z0-9\-\/]{3,24})/i',
@@ -257,6 +275,24 @@ function parse_po_details(string $text): array
         }
     }
 
+    if (preg_match('/\bGRAND\s*TOTAL\s*[:\-]?\s*(?:[A-Z]{3}\s*)?([\d,]+\.\d{2})/i', $text, $m)) {
+        $put('Grand total', $m[1]);
+    }
+
+    if (preg_match('/TOTAL\s*AMOUNT\s*\(?\s*in\s*words\s*\)?\s*[:\-]?\s*\R+\s*(.+)/i', $text, $m)) {
+        $put('Amount in words', $m[1]);
+    }
+
+    /* The vendor block is usually "VENDOR:" and the company name below. */
+    if (!isset($fields['Vendor name'])) {
+        foreach (extract_vendor_names($text) as $name) {
+            if (preg_match('/\b(LTD|LIMITED|PLC|ENTERPRISE|VENTURES?)\b/i', $name)) {
+                $put('Vendor name', $name);
+                break;
+            }
+        }
+    }
+
     if (!isset($fields['Currency']) && preg_match('/\b(NGN|USD|EUR|GBP|ZAR|KES)\b/', $text, $m)) {
         $put('Currency', $m[1]);
     }
@@ -265,6 +301,18 @@ function parse_po_details(string $text): array
     foreach ($lines as $line) {
         if (preg_match(
             '/^\s*(\d{1,3})\s+(.{3,40}?)\s{2,}(\d{1,6})\s*(?:ea|pcs|pc|lot|set|kg|m|box)?\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s*$/i',
+            $line,
+            $m
+        )) {
+            $items[] = [
+                'no'          => $m[1],
+                'description' => trim($m[2]),
+                'qty'         => $m[3],
+                'unit_price'  => $m[4],
+                'amount'      => $m[5],
+            ];
+        } elseif (preg_match(
+            '/^\s*(\d{1,3})\s+(.{3,200}?)\s{2,}(\d{1,6})\s+[a-z\/]{1,12}\s+(?:[A-Z]{3}\s*)?([\d,]+\.\d{2})\s+(?:[A-Z]{3}\s*)?([\d,]+\.\d{2})\s*$/i',
             $line,
             $m
         )) {
@@ -302,9 +350,30 @@ function first_valid_email(string $raw): string
 }
 
 /**
- * Import vendors from a CSV with code,name,email columns. Existing codes
- * are updated; a vendor is never dropped because its email is messy.
- * Returns [added, updated, skipped, no_email].
+ * Exact name match only (same name_key). Used by the CSV import so a
+ * regenerated file updates vendors instead of duplicating them, even when
+ * the generated codes shifted.
+ */
+function find_vendor_by_exact_name(string $name): ?array
+{
+    $key = name_key($name);
+    if ($key === '') {
+        return null;
+    }
+
+    foreach (getDB()->query('SELECT * FROM vendors') as $vendor) {
+        if (name_key((string) $vendor['name']) === $key) {
+            return $vendor;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Import vendors from a CSV with code,name,email[,category] columns.
+ * Existing vendors are updated (by code, then by exact name); a vendor is
+ * never dropped because its email is messy. Returns [added, updated, skipped, no_email].
  */
 function import_vendors_csv(string $file): array
 {
@@ -325,6 +394,7 @@ function import_vendors_csv(string $file): array
         $name = trim((string) ($row[$ix['name'] ?? -1] ?? ''));
         $rawEmail = trim((string) ($row[$ix['email'] ?? -1] ?? ''));
         $email = first_valid_email($rawEmail);
+        $category = trim((string) ($row[$ix['category'] ?? -1] ?? ''));
 
         if ($code === '') {
             $skipped++;
@@ -334,14 +404,19 @@ function import_vendors_csv(string $file): array
             $noEmail++;
         }
 
-        $existing = find_vendor($code);
+        $existing = find_vendor($code) ?? find_vendor_by_exact_name($name);
         if ($existing) {
-            $pdo->prepare('UPDATE vendors SET name = ?, email = ? WHERE id = ?')
-                ->execute([$name ?: $existing['name'], $email !== '' ? $email : $existing['email'], $existing['id']]);
+            $pdo->prepare('UPDATE vendors SET name = ?, email = ?, category = ? WHERE id = ?')
+                ->execute([
+                    $name ?: $existing['name'],
+                    $email !== '' ? $email : $existing['email'],
+                    $category !== '' ? $category : $existing['category'],
+                    $existing['id'],
+                ]);
             $updated++;
         } else {
-            $pdo->prepare('INSERT INTO vendors (code, name, email) VALUES (?, ?, ?)')
-                ->execute([$code, $name ?: $code, $email]);
+            $pdo->prepare('INSERT INTO vendors (code, name, email, category) VALUES (?, ?, ?, ?)')
+                ->execute([$code, $name ?: $code, $email, $category !== '' ? $category : null]);
             $added++;
         }
     }

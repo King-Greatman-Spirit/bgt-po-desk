@@ -45,6 +45,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash($result['ok'] ? 'success' : 'error', 'Resend: ' . $result['detail']);
     }
 
+    if ($action === 'delete') {
+        [$pos, $deliveries] = delete_batch($batchId);
+        flash(
+            'success',
+            'Batch deleted, with ' . $pos . ' purchase order(s)'
+            . ($deliveries ? ' and ' . $deliveries . ' delivery record(s)' : '') . '.'
+        );
+        redirect('index.php');
+    }
+
     redirect('batch.php?id=' . $batchId);
 }
 
@@ -128,6 +138,14 @@ page_start('Batch · ' . $batch['label'], 'dashboard', 'batch');
         <?php endif; ?>
 
         <a class="btn" href="batch-new.php">Upload another batch</a>
+
+        <form method="post">
+            <?= csrf_field() ?>
+            <input type="hidden" name="batch_id" value="<?= $batchId ?>">
+            <input type="hidden" name="action" value="delete">
+            <button class="btn btn-danger" type="submit"
+                    data-confirm="Delete this whole batch? Its purchase orders and delivery records are deleted too.">Delete batch</button>
+        </form>
     </div>
 </div>
 

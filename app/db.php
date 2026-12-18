@@ -55,6 +55,7 @@ function install_schema(PDO $pdo): void
             code       TEXT NOT NULL UNIQUE,
             name       TEXT NOT NULL,
             email      TEXT NOT NULL,
+            category   TEXT,
             is_active  INTEGER NOT NULL DEFAULT 1,
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
@@ -102,6 +103,12 @@ function install_schema(PDO $pdo): void
             value TEXT
         );
     SQL);
+
+    /* Older databases get new columns added in place. */
+    $columns = array_column($pdo->query('PRAGMA table_info(vendors)')->fetchAll(), 'name');
+    if (!in_array('category', $columns, true)) {
+        $pdo->exec('ALTER TABLE vendors ADD COLUMN category TEXT');
+    }
 }
 
 function install_defaults(PDO $pdo): void
@@ -140,4 +147,92 @@ function detect_pdftotext(): string
         }
     }
     return '';
+}
+
+/* ------------------------------------------------------------
+ * Deleting things
+ * ---------------------------------------------------------- */
+
+/** Remove the stored PDF behind a PO row. Never throws. Returns true when a file was removed. */
+function delete_po_file(string $path): bool
+{
+    foreach ([$path, BGT_ROOT . '/storage/pos/' . $path] as $candidate) {
+        if ($path !== '' && is_file($candidate)) {
+            return @unlink($candidate);
+        }
+    }
+    return false;
+}
+
+/**
+ * Delete a batch and everything under it: its POs, their delivery
+ * records and the stored PDF files. Returns [pos, deliveries, files].
+ */
+function delete_batch(int $id): array
+{
+    $pdo = getDB();
+
+    $stmt = $pdo->prepare('SELECT id, file_path FROM pos WHERE batch_id = ?');
+    $stmt->execute([$id]);
+    $pos = $stmt->fetchAll();
+
+    $ids = array_map(static fn($p) => (int) $p['id'], $pos);
+    $deliveries = 0;
+    $files = 0;
+
+    if ($ids) {
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $pdo->prepare("DELETE FROM deliveries WHERE po_id IN ($marks)");
+        $stmt->execute($ids);
+        $deliveries = $stmt->rowCount();
+
+        $pdo->prepare("DELETE FROM pos WHERE id IN ($marks)")->execute($ids);
+    }
+
+    foreach ($pos as $p) {
+        $files += delete_po_file((string) $p['file_path']) ? 1 : 0;
+    }
+
+    $pdo->prepare('DELETE FROM batches WHERE id = ?')->execute([$id]);
+
+    return [count($ids), $deliveries, $files];
+}
+
+/**
+ * Delete a vendor and everything that belongs to it: its POs (and their
+ * PDFs), their delivery records, and delivery records addressed to it.
+ * Returns [pos, deliveries, files].
+ */
+function delete_vendor(int $id): array
+{
+    $pdo = getDB();
+
+    $stmt = $pdo->prepare('SELECT id, file_path FROM pos WHERE vendor_id = ?');
+    $stmt->execute([$id]);
+    $pos = $stmt->fetchAll();
+
+    $ids = array_map(static fn($p) => (int) $p['id'], $pos);
+    $deliveries = 0;
+    $files = 0;
+
+    if ($ids) {
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $pdo->prepare("DELETE FROM deliveries WHERE po_id IN ($marks)");
+        $stmt->execute($ids);
+        $deliveries += $stmt->rowCount();
+
+        $pdo->prepare("DELETE FROM pos WHERE id IN ($marks)")->execute($ids);
+    }
+
+    $stmt = $pdo->prepare('DELETE FROM deliveries WHERE vendor_id = ?');
+    $stmt->execute([$id]);
+    $deliveries += $stmt->rowCount();
+
+    foreach ($pos as $p) {
+        $files += delete_po_file((string) $p['file_path']) ? 1 : 0;
+    }
+
+    $pdo->prepare('DELETE FROM vendors WHERE id = ?')->execute([$id]);
+
+    return [count($ids), $deliveries, $files];
 }

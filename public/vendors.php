@@ -18,19 +18,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $code = normalise_code((string) ($_POST['code'] ?? ''));
         $name = trim((string) ($_POST['name'] ?? ''));
         $email = trim((string) ($_POST['email'] ?? ''));
+        $category = trim((string) ($_POST['category'] ?? ''));
         $active = isset($_POST['is_active']) ? 1 : 0;
 
-        if ($code === '' || $name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            flash('error', 'Vendor code, name and a valid email are all required.');
+        if ($code === '' || $name === '' || ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL))) {
+            flash('error', 'Vendor code and name are required, and the email must be valid when given.');
         } else {
             try {
                 if ($id > 0) {
-                    $pdo->prepare('UPDATE vendors SET code = ?, name = ?, email = ?, is_active = ? WHERE id = ?')
-                        ->execute([$code, $name, $email, $active, $id]);
+                    $pdo->prepare('UPDATE vendors SET code = ?, name = ?, email = ?, category = ?, is_active = ? WHERE id = ?')
+                        ->execute([$code, $name, $email, $category !== '' ? $category : null, $active, $id]);
                     flash('success', 'Vendor ' . $code . ' updated.');
                 } else {
-                    $pdo->prepare('INSERT INTO vendors (code, name, email, is_active) VALUES (?, ?, ?, 1)')
-                        ->execute([$code, $name, $email]);
+                    $pdo->prepare('INSERT INTO vendors (code, name, email, category, is_active) VALUES (?, ?, ?, ?, 1)')
+                        ->execute([$code, $name, $email, $category !== '' ? $category : null]);
                     flash('success', 'Vendor ' . $code . ' added.');
                 }
             } catch (PDOException $e) {
@@ -63,70 +64,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $deleted = 0;
-        $kept = [];
+        $pos = 0;
+        $deliveries = 0;
 
         foreach ($ids as $id) {
-            $stmt = $pdo->prepare('SELECT code FROM vendors WHERE id = ?');
-            $stmt->execute([$id]);
-            $code = $stmt->fetchColumn();
-            if ($code === false) {
-                continue;
-            }
-
-            $stmt = $pdo->prepare('SELECT COUNT(*) FROM pos WHERE vendor_id = ?');
-            $stmt->execute([$id]);
-            $poCount = (int) $stmt->fetchColumn();
-
-            $stmt = $pdo->prepare('SELECT COUNT(*) FROM deliveries WHERE vendor_id = ?');
-            $stmt->execute([$id]);
-            $deliveryCount = (int) $stmt->fetchColumn();
-
-            if ($poCount > 0 || $deliveryCount > 0) {
-                $kept[] = $code;
-                continue;
-            }
-
-            $pdo->prepare('DELETE FROM vendors WHERE id = ?')->execute([$id]);
+            [$p, $d] = delete_vendor($id);
             $deleted++;
+            $pos += $p;
+            $deliveries += $d;
         }
 
-        $message = $deleted . ' vendor(s) deleted.';
-        if ($kept) {
-            $message .= ' Kept ' . count($kept) . ' with purchase order or delivery history ('
-                . implode(', ', array_slice($kept, 0, 5)) . (count($kept) > 5 ? '…' : '')
-                . ') — deactivate those instead.';
-        }
-        flash($kept ? 'warn' : 'success', $message);
+        flash(
+            'success',
+            $deleted . ' vendor(s) deleted'
+            . ($pos ? ", with $pos purchase order(s)" : '')
+            . ($deliveries ? " and $deliveries delivery record(s)" : '') . '.'
+        );
         redirect('vendors.php');
     }
 
     if ($action === 'delete') {
         $id = (int) ($_POST['id'] ?? 0);
-
-        $stmt = $pdo->prepare('SELECT COUNT(*) FROM pos WHERE vendor_id = ?');
-        $stmt->execute([$id]);
-        $poCount = (int) $stmt->fetchColumn();
-
-        $stmt = $pdo->prepare('SELECT COUNT(*) FROM deliveries WHERE vendor_id = ?');
-        $stmt->execute([$id]);
-        $deliveryCount = (int) $stmt->fetchColumn();
-
-        if ($poCount > 0 || $deliveryCount > 0) {
-            $parts = [];
-            if ($poCount > 0) {
-                $parts[] = $poCount . ' purchase order' . ($poCount === 1 ? '' : 's');
-            }
-            if ($deliveryCount > 0) {
-                $parts[] = $deliveryCount . ' delivery record' . ($deliveryCount === 1 ? '' : 's');
-            }
-            flash(
-                'warn',
-                'That vendor has ' . implode(' and ', $parts) . '. Deactivate it instead — its history must stay intact.'
-            );
-        } else {
-            $pdo->prepare('DELETE FROM vendors WHERE id = ?')->execute([$id]);
-            flash('success', 'Vendor deleted. It had no purchase orders or delivery records.');
-        }
+        [$pos, $deliveries] = delete_vendor($id);
+        flash(
+            'success',
+            'Vendor deleted'
+            . ($pos ? ", with $pos purchase order(s)" : '')
+            . ($deliveries ? " and $deliveries delivery record(s)" : '') . '.'
+        );
         redirect('vendors.php');
     }
 
@@ -154,13 +119,33 @@ if (isset($_GET['edit'])) {
 }
 
 $search = trim((string) ($_GET['q'] ?? ''));
+$category = trim((string) ($_GET['category'] ?? ''));
+
+$where = [];
+$params = [];
+
 if ($search !== '') {
-    $stmt = $pdo->prepare('SELECT * FROM vendors WHERE code LIKE ? OR name LIKE ? ORDER BY code');
-    $stmt->execute(['%' . $search . '%', '%' . $search . '%']);
-} else {
-    $stmt = $pdo->query('SELECT * FROM vendors ORDER BY code');
+    $where[] = '(code LIKE ? OR name LIKE ? OR email LIKE ?)';
+    array_push($params, '%' . $search . '%', '%' . $search . '%', '%' . $search . '%');
 }
+
+if ($category !== '') {
+    $where[] = "COALESCE(NULLIF(category, ''), 'Uncategorised') = ?";
+    $params[] = $category;
+}
+
+$stmt = $pdo->prepare(
+    'SELECT * FROM vendors'
+    . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
+    . " ORDER BY COALESCE(NULLIF(category, ''), 'zzz Uncategorised'), name"
+);
+$stmt->execute($params);
 $vendors = $stmt->fetchAll();
+
+$categories = $pdo->query(
+    "SELECT COALESCE(NULLIF(category, ''), 'Uncategorised') AS category, COUNT(*) AS n
+       FROM vendors GROUP BY 1 ORDER BY 1"
+)->fetchAll();
 
 page_start('Vendors', 'vendors', 'vendors');
 ?>
@@ -189,15 +174,31 @@ page_start('Vendors', 'vendors', 'vendors');
                 </div>
                 <div class="field">
                     <label for="email">Email</label>
-                    <input id="email" name="email" type="email" required
+                    <input id="email" name="email" type="email"
                            value="<?= h($editing['email'] ?? '') ?>" placeholder="vendor@example.com">
+                    <span class="hint">Can stay empty, but then no PO can be sent.</span>
                 </div>
             </div>
 
-            <div class="field">
-                <label for="name">Vendor name</label>
-                <input id="name" name="name" type="text" required value="<?= h($editing['name'] ?? '') ?>">
+            <div class="grid-2">
+                <div class="field">
+                    <label for="name">Vendor name</label>
+                    <input id="name" name="name" type="text" required value="<?= h($editing['name'] ?? '') ?>">
+                </div>
+                <div class="field">
+                    <label for="category">Category</label>
+                    <input id="category" name="category" type="text" list="categories"
+                           value="<?= h($editing['category'] ?? '') ?>" placeholder="e.g. Marine Equipment">
+                    <span class="hint">Groups the vendor list. Leave empty if unsure.</span>
+                </div>
             </div>
+            <datalist id="categories">
+                <?php foreach ($categories as $c): ?>
+                    <?php if ($c['category'] !== 'Uncategorised'): ?>
+                        <option value="<?= h($c['category']) ?>">
+                    <?php endif; ?>
+                <?php endforeach; ?>
+            </datalist>
 
             <?php if ($editing): ?>
                 <label class="row small"><input type="checkbox" name="is_active" value="1"
@@ -210,7 +211,7 @@ page_start('Vendors', 'vendors', 'vendors');
 
     <div class="card">
         <h2>Import from CSV</h2>
-        <p class="muted small mt">Columns: <span class="mono">code, name, email</span>. Existing codes are updated, new ones added.</p>
+        <p class="muted small mt">Columns: <span class="mono">code, name, email, category</span>. Existing codes are updated, new ones added.</p>
         <p class="muted small">Have an Excel file? Convert it first:
             <span class="mono">python tools\xlsx_to_vendors_csv.py "vendors.xlsx" vendors.csv</span></p>
         <form method="post" enctype="multipart/form-data" class="stack">
@@ -228,8 +229,16 @@ page_start('Vendors', 'vendors', 'vendors');
         <h2><?= count($vendors) ?> vendor<?= count($vendors) === 1 ? '' : 's' ?></h2>
         <span class="spacer"></span>
         <form method="get" class="row">
-            <input type="text" name="q" value="<?= h($search) ?>" placeholder="Search code or name" style="width:240px">
-            <button class="btn btn-sm" type="submit">Search</button>
+            <input type="text" name="q" value="<?= h($search) ?>" placeholder="Search name, code or email" style="width:220px">
+            <select name="category" style="width:190px">
+                <option value="">All categories</option>
+                <?php foreach ($categories as $c): ?>
+                    <option value="<?= h($c['category']) ?>" <?= $category === $c['category'] ? 'selected' : '' ?>>
+                        <?= h($c['category']) ?> (<?= (int) $c['n'] ?>)
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            <button class="btn btn-sm" type="submit">Filter</button>
         </form>
     </div>
 
@@ -241,7 +250,7 @@ page_start('Vendors', 'vendors', 'vendors');
             <span class="muted small" id="bulk-count">0 selected</span>
             <button class="btn btn-sm" type="submit" name="action" value="bulk_deactivate">Deactivate selected</button>
             <button class="btn btn-sm btn-danger" type="submit" name="action" value="bulk_delete"
-                    data-confirm="Delete the selected vendors? Vendors with purchase order history are kept.">Delete selected</button>
+                    data-confirm="Delete the selected vendors? Their purchase orders and delivery records are deleted too.">Delete selected</button>
         </form>
 
         <div class="table-scroll">
@@ -249,7 +258,7 @@ page_start('Vendors', 'vendors', 'vendors');
                 <thead>
                     <tr>
                         <th style="width:36px"><input type="checkbox" id="select-all" title="Select all"></th>
-                        <th>Code</th><th>Name</th><th>Email</th><th>Status</th><th class="right">Actions</th>
+                        <th>Code</th><th>Name</th><th>Category</th><th>Email</th><th>Status</th><th class="right">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -258,6 +267,7 @@ page_start('Vendors', 'vendors', 'vendors');
                         <td><input type="checkbox" class="row-check" name="ids[]" value="<?= (int) $v['id'] ?>" form="bulk"></td>
                         <td class="mono"><?= h($v['code']) ?></td>
                         <td><?= h($v['name']) ?></td>
+                        <td><?= $v['category'] ? '<span class="badge pending">' . h($v['category']) . '</span>' : '<span class="muted small">—</span>' ?></td>
                         <td><?= h($v['email']) ?></td>
                         <td>
                             <?php if ((int) $v['is_active'] === 1): ?>
@@ -279,7 +289,7 @@ page_start('Vendors', 'vendors', 'vendors');
                                 <input type="hidden" name="action" value="delete">
                                 <input type="hidden" name="id" value="<?= (int) $v['id'] ?>">
                                 <button class="btn btn-sm btn-danger" type="submit"
-                                        data-confirm="Delete this vendor? Only possible when it has no POs or delivery records.">Delete</button>
+                                        data-confirm="Delete this vendor? Its purchase orders and delivery records are deleted too.">Delete</button>
                             </form>
                         </td>
                     </tr>
