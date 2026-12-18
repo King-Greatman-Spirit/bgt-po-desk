@@ -128,9 +128,20 @@ if ($ocrAvailable) {
 
 section('Email copy');
 setting_set('mail_copy_to', 'records@gmail.example');
-check('copy address is kept for the envelope', copy_to_email() === 'records@gmail.example');
-$eml = build_eml('vendor@example.com', 'Vendor', 'Test', '<p>Hi</p>', []);
-check('the copy is never written into the email', !str_contains($eml, 'Bcc:') && !str_contains($eml, 'records@gmail.example'));
+check('copy address is kept', copy_to_email() === 'records@gmail.example');
+setting_set('mail_driver', 'log');
+send_mail('vendor@example.com', 'Vendor', 'Copy test', '<p>Hi</p>');
+$copyFile = '';
+foreach (glob($tmpOutbox . '/*/*.eml') ?: [] as $file) {
+    if (str_contains((string) file_get_contents($file), '[Copy] Copy test')) {
+        $copyFile = $file;
+    }
+}
+check('the copy is sent as its own email', $copyFile !== '');
+check(
+    'the copy is addressed to the copy address',
+    $copyFile !== '' && str_contains((string) file_get_contents($copyFile), 'To: BGT records <records@gmail.example>')
+);
 setting_set('mail_copy_to', '');
 check('no copy when the address is empty', copy_to_email() === '');
 

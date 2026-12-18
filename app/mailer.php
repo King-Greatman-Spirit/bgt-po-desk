@@ -16,17 +16,33 @@ function send_mail(string $toEmail, string $toName, string $subject, string $htm
 {
     $driver = setting('mail_driver', 'log');
 
-    if ($driver === 'smtp') {
-        return smtp_send_mail($toEmail, $toName, $subject, $html, $attachments);
+    $result = $driver === 'smtp'
+        ? smtp_send_mail($toEmail, $toName, $subject, $html, $attachments)
+        : log_send_mail($toEmail, $toName, $subject, $html, $attachments);
+
+    /* The records copy is its own email, addressed to the copy address.
+       A hidden BCC is accepted by Gmail but silently not delivered. */
+    $copy = copy_to_email();
+    if ($result['ok'] && $copy !== '' && strcasecmp($copy, $toEmail) !== 0) {
+        $copySubject = '[Copy] ' . $subject;
+        $copyHtml = '<p style="color:#667">Copy of the email sent to ' . $toEmail . '.</p>' . $html;
+
+        $copyResult = $driver === 'smtp'
+            ? smtp_send_mail($copy, 'BGT records', $copySubject, $copyHtml, $attachments)
+            : log_send_mail($copy, 'BGT records', $copySubject, $copyHtml, $attachments);
+
+        $result['detail'] .= $copyResult['ok']
+            ? ' · copy sent to ' . $copy
+            : ' · copy FAILED: ' . $copyResult['detail'];
     }
 
-    return log_send_mail($toEmail, $toName, $subject, $html, $attachments);
+    return $result;
 }
 
 /**
- * The address that silently receives a copy of every email, or ''.
- * It is added only to the SMTP envelope (RCPT TO), never to the message
- * headers, so nobody - not even the copy's recipient - sees it in the mail.
+ * The address that receives a copy of every email, or ''.
+ * The copy is a separate email addressed to it, so it always arrives;
+ * the vendor never sees this address.
  */
 function copy_to_email(): string
 {
@@ -139,10 +155,6 @@ function smtp_send_mail(string $toEmail, string $toName, string $subject, string
 
         smtp_cmd($fp, 'MAIL FROM:<' . $from . '>', [250]);
         smtp_cmd($fp, 'RCPT TO:<' . $toEmail . '>', [250, 251]);
-        $copy = copy_to_email();
-        if ($copy !== '') {
-            smtp_cmd($fp, 'RCPT TO:<' . $copy . '>', [250, 251]);
-        }
         smtp_cmd($fp, 'DATA', [354]);
 
         $message = build_eml($toEmail, $toName, $subject, $html, $attachments);
