@@ -99,14 +99,13 @@ function csrf_check(): void
 
 function setting(string $key, ?string $default = null): ?string
 {
-    static $cache = null;
-    if ($cache === null) {
-        $cache = [];
+    if (!isset($GLOBALS['bgt_settings'])) {
+        $GLOBALS['bgt_settings'] = [];
         foreach (getDB()->query('SELECT key, value FROM settings')->fetchAll() as $row) {
-            $cache[$row['key']] = $row['value'];
+            $GLOBALS['bgt_settings'][$row['key']] = $row['value'];
         }
     }
-    return $cache[$key] ?? $default;
+    return $GLOBALS['bgt_settings'][$key] ?? $default;
 }
 
 function setting_set(string $key, string $value): void
@@ -116,6 +115,10 @@ function setting_set(string $key, string $value): void
          ON CONFLICT(key) DO UPDATE SET value = excluded.value'
     );
     $stmt->execute([$key, $value]);
+
+    if (isset($GLOBALS['bgt_settings'])) {
+        $GLOBALS['bgt_settings'][$key] = $value;
+    }
 }
 
 /* ------------------------------------------------------------

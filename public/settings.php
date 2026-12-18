@@ -20,15 +20,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'save_mail') {
         $driver = in_array($_POST['mail_driver'] ?? '', ['log', 'smtp'], true) ? $_POST['mail_driver'] : 'log';
         $from = trim((string) ($_POST['mail_from'] ?? ''));
+        $copy = trim((string) ($_POST['mail_copy_to'] ?? ''));
 
         if (!filter_var($from, FILTER_VALIDATE_EMAIL)) {
             flash('error', 'The sender address is not a valid email.');
             redirect('settings.php');
         }
 
+        if ($copy !== '' && !filter_var($copy, FILTER_VALIDATE_EMAIL)) {
+            flash('error', 'The copy address is not a valid email.');
+            redirect('settings.php');
+        }
+
         setting_set('mail_driver', $driver);
         setting_set('mail_from', $from);
         setting_set('mail_from_name', trim((string) ($_POST['mail_from_name'] ?? 'Procurement')));
+        setting_set('mail_copy_to', $copy);
         setting_set('smtp_host', trim((string) ($_POST['smtp_host'] ?? '')));
         setting_set('smtp_port', (string) max(1, (int) ($_POST['smtp_port'] ?? 587)));
         setting_set('smtp_secure', in_array($_POST['smtp_secure'] ?? '', ['none', 'tls', 'ssl'], true) ? $_POST['smtp_secure'] : 'tls');
@@ -200,6 +207,12 @@ page_start('Settings', 'settings');
                     <label for="mail_from_name">Sender name</label>
                     <input id="mail_from_name" name="mail_from_name" type="text" value="<?= h(setting('mail_from_name', '')) ?>">
                 </div>
+            </div>
+
+            <div class="field">
+                <label for="mail_copy_to">Copy every email to</label>
+                <input id="mail_copy_to" name="mail_copy_to" type="email" value="<?= h(setting('mail_copy_to', '')) ?>" placeholder="you@gmail.com">
+                <span class="hint">A silent copy (BCC) of every PO email sent, for your records. Leave empty for none.</span>
             </div>
 
             <div class="grid-3">

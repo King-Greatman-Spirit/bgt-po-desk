@@ -126,8 +126,14 @@ if ($ocrAvailable) {
     check('OCR text yields the vendor code', in_array('BGT-V0004', extract_fields($scanRead['text'])['vendor_codes'], true));
 }
 
-section('Delivery');
-$stored = 'bgt-test-' . bin2hex(random_bytes(4)) . '.pdf';
+section('Email copy');
+setting_set('mail_copy_to', 'records@gmail.example');
+$eml = build_eml('vendor@example.com', 'Vendor', 'Test', '<p>Hi</p>', []);
+check('every email is BCC-copied to the saved address', str_contains($eml, 'Bcc: <records@gmail.example>'));
+setting_set('mail_copy_to', '');
+check('no copy when the address is empty', !str_contains(build_eml('vendor@example.com', 'V', 'T', 'x', []), 'Bcc:'));
+
+section('Delivery');$stored = 'bgt-test-' . bin2hex(random_bytes(4)) . '.pdf';
 copy(__DIR__ . '/../samples/PO-2026-0410.pdf', BGT_STORAGE . '/pos/' . $stored);
 
 $pdo->exec("INSERT INTO batches (label) VALUES ('unit test batch')");

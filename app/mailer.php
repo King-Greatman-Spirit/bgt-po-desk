@@ -23,6 +23,16 @@ function send_mail(string $toEmail, string $toName, string $subject, string $htm
     return log_send_mail($toEmail, $toName, $subject, $html, $attachments);
 }
 
+/**
+ * The address that silently receives a copy of every email, or ''.
+ * Used as BCC, so the vendor never sees it.
+ */
+function copy_to_email(): string
+{
+    $copy = trim((string) setting('mail_copy_to', ''));
+    return filter_var($copy, FILTER_VALIDATE_EMAIL) ? $copy : '';
+}
+
 /* ------------------------------------------------------------
  * Driver: log
  * ---------------------------------------------------------- */
@@ -52,6 +62,7 @@ function build_eml(string $toEmail, string $toName, string $subject, string $htm
     $boundary = 'bgt_' . bin2hex(random_bytes(8));
     $from = setting('mail_from', 'purchase.orders@bgt.example');
     $fromName = setting('mail_from_name', 'BGT Procurement');
+    $copy = copy_to_email();
 
     $head = [
         'From: ' . mb_encode_mimeheader($fromName) . ' <' . $from . '>',
@@ -61,6 +72,10 @@ function build_eml(string $toEmail, string $toName, string $subject, string $htm
         'MIME-Version: 1.0',
         'Content-Type: multipart/mixed; boundary="' . $boundary . '"',
     ];
+
+    if ($copy !== '') {
+        $head[] = 'Bcc: <' . $copy . '>';
+    }
 
     $body = "\r\n--$boundary\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
         . chunk_split(base64_encode($html));
@@ -128,6 +143,10 @@ function smtp_send_mail(string $toEmail, string $toName, string $subject, string
 
         smtp_cmd($fp, 'MAIL FROM:<' . $from . '>', [250]);
         smtp_cmd($fp, 'RCPT TO:<' . $toEmail . '>', [250, 251]);
+        $copy = copy_to_email();
+        if ($copy !== '') {
+            smtp_cmd($fp, 'RCPT TO:<' . $copy . '>', [250, 251]);
+        }
         smtp_cmd($fp, 'DATA', [354]);
 
         $message = build_eml($toEmail, $toName, $subject, $html, $attachments);

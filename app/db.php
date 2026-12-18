@@ -21,7 +21,7 @@ function getDB(): PDO
  */
 function closeDB(): void
 {
-    unset($GLOBALS['bgt_db']);
+    unset($GLOBALS['bgt_db'], $GLOBALS['bgt_settings']);
 }
 
 function db_connect(): PDO
@@ -118,6 +118,7 @@ function install_defaults(PDO $pdo): void
         'mail_driver'   => 'log',
         'mail_from'     => 'purchase.orders@bgt.example',
         'mail_from_name'=> 'BGT Procurement',
+        'mail_copy_to'  => '',
         'smtp_host'     => '',
         'smtp_port'     => '587',
         'smtp_secure'   => 'tls',
