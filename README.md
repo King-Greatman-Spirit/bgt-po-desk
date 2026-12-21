@@ -1,8 +1,24 @@
 # BGT PO Desk
 
-A working prototype for one problem: **a purchase order must reach exactly one vendor, and we must be able to prove it did.**
+**One purchase order → one vendor → one receipt.**
 
-Today, procurement emails 75 PO PDFs in one message to 38 vendors — so every vendor can read every other vendor's contract. This app replaces that with a controlled pipeline: upload → match → approve → send → receipt → retry.
+A working PHP/SQLite app for a real procurement problem: **a purchase order must reach exactly one vendor, and we must be able to prove it did.**
+
+Today, procurement emails 75 PO PDFs in one message to 38 vendors — so every vendor can read every other vendor's contract. BGT PO Desk replaces that with a controlled pipeline: upload → match → approve → send → receipt → retry.
+
+No framework, no composer, no build step: PHP 8.2+, SQLite, and a browser.
+
+![Overview](docs/screenshots/overview.png)
+
+| Upload + manifest | Preview before sending |
+|---|---|
+| ![Upload](docs/screenshots/upload.png) | ![Preview](docs/screenshots/preview.png) |
+| **Batch with a receipt per PO** | **Vendor master with categories** |
+| ![Batch](docs/screenshots/batch.png) | ![Vendors](docs/screenshots/vendors.png) |
+| **One PO: details, document, history** |  |
+| ![PO](docs/screenshots/po.png) |  |
+
+▶ *Walkthrough video (with voice-over): `public/demo/bgt-walkthrough.mp4`*
 
 It sits beside the AntsPro Help Center, not inside it.
 
