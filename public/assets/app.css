@@ -152,6 +152,20 @@ tr.failed td { background: #fff7f6; }
 .table-scroll table { min-width: 720px; }
 .table-scroll th:first-child, .table-scroll td:first-child { padding-left: 16px; }
 
+/* Row actions stay visible when the table is wider than the window. */
+.table-scroll th.col-actions,
+.table-scroll td.col-actions {
+  position: sticky;
+  right: 0;
+  background: #fff;
+  box-shadow: -10px 0 14px -10px rgba(13, 25, 61, .25);
+  z-index: 1;
+}
+.table-scroll th.col-actions { background: #fafbfe; }
+tbody tr:hover td.col-actions { background: #fafbff; }
+tr.unmatched td.col-actions { background: #fffbf2; }
+tr.failed td.col-actions { background: #fff7f6; }
+
 /* ---------------- Badges / pills ---------------- */
 
 .badge {

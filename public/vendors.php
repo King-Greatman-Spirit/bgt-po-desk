@@ -278,7 +278,7 @@ page_start('Vendors', 'vendors', 'vendors');
                 <thead>
                     <tr>
                         <th style="width:36px"><input type="checkbox" id="select-all" title="Select all"></th>
-                        <th>Code</th><th>Name</th><th>Category</th><th>Email</th><th>Status</th><th class="right">Actions</th>
+                        <th>Code</th><th>Name</th><th>Category</th><th>Email</th><th>Status</th><th class="right col-actions">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -304,7 +304,7 @@ page_start('Vendors', 'vendors', 'vendors');
                                 <span class="badge pending">inactive</span>
                             <?php endif; ?>
                         </td>
-                        <td class="right nowrap">
+                        <td class="right nowrap col-actions">
                             <a class="btn btn-sm" href="vendor.php?id=<?= (int) $v['id'] ?>">View</a>
                             <a class="btn btn-sm" href="vendors.php?edit=<?= (int) $v['id'] ?>">Edit</a>
                             <form method="post" style="display:inline">
