@@ -17,23 +17,27 @@ if (PHP_SAPI !== 'cli') {
 
 /* ---------------- Reset ---------------- */
 
-$db = BGT_STORAGE . '/bgt.sqlite';
+$db = getenv('BGT_DB_PATH') ?: BGT_STORAGE . '/bgt.sqlite';
 foreach ([$db, $db . '-wal', $db . '-shm'] as $file) {
     if (is_file($file)) {
         unlink($file);
     }
 }
-foreach (['pos', 'outbox', 'tmp'] as $dir) {
-    $target = BGT_STORAGE . '/' . $dir;
-    if (is_dir($target)) {
-        foreach (new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($target, FilesystemIterator::SKIP_DOTS),
-            RecursiveIteratorIterator::CHILD_FIRST
-        ) as $item) {
-            $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
+/* Only the default database owns the shared folders. A demo run pointed
+   elsewhere (BGT_DB_PATH) must not touch the real outbox or stored POs. */
+if ($db === BGT_STORAGE . '/bgt.sqlite') {
+    foreach (['pos', 'outbox', 'tmp'] as $dir) {
+        $target = BGT_STORAGE . '/' . $dir;
+        if (is_dir($target)) {
+            foreach (new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($target, FilesystemIterator::SKIP_DOTS),
+                RecursiveIteratorIterator::CHILD_FIRST
+            ) as $item) {
+                $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
+            }
         }
+        @mkdir($target, 0775, true);
     }
-    @mkdir($target, 0775, true);
 }
 
 $pdo = getDB();
