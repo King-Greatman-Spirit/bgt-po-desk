@@ -188,7 +188,8 @@ page_start('Batch · ' . $batch['label'], 'dashboard', 'batch');
                         <td class="small"><?= h($po['file_name']) ?></td>
                         <td>
                             <?php if ($po['v_code']): ?>
-                                <?= h($po['v_name']) ?><div class="small muted mono"><?= h($po['v_code']) ?></div>
+                                <a href="vendor.php?id=<?= (int) $po['vendor_id'] ?>"><?= h($po['v_name']) ?></a>
+                                <div class="small muted mono"><?= h($po['v_code']) ?></div>
                             <?php else: ?>
                                 <span class="muted">Not matched</span>
                                 <?php if ($po['vendor_code_raw']): ?>

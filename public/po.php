@@ -94,7 +94,12 @@ page_start('PO · ' . ($po['po_no'] ?: ('#' . $po['id'])), 'dashboard', 'po');
                 <?php foreach ($detailRows as $label => [$style, $value]): ?>
                     <tr>
                         <td><strong><?= h($label) ?></strong></td>
-                        <td class="<?= $style === 'mono' ? 'mono' : '' ?>"<?= $style === 'error' ? ' style="color:var(--bad)"' : '' ?>><?= h($value) ?></td>
+                        <td class="<?= $style === 'mono' ? 'mono' : '' ?>"<?= $style === 'error' ? ' style="color:var(--bad)"' : '' ?>>
+                            <?= h($value) ?>
+                            <?php if ($label === 'Vendor' && $po['vendor_id']): ?>
+                                <a class="btn btn-sm" style="margin-left:8px" href="vendor.php?id=<?= (int) $po['vendor_id'] ?>">View</a>
+                            <?php endif; ?>
+                        </td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
