@@ -34,6 +34,19 @@ page_start('Help & guide', 'help');
 
 <div class="card mt">
     <div class="card-head">
+        <h2>Walkthrough video</h2>
+        <span class="spacer"></span>
+        <span class="muted small">Upload → manifest → preview → batch</span>
+    </div>
+    <video class="mt" controls preload="metadata"
+           style="width:100%;max-width:900px;border-radius:8px">
+        <source src="demo/bgt-walkthrough.mp4" type="video/mp4">
+        Your browser cannot play this video. <a href="demo/bgt-walkthrough.mp4">Download it instead</a>.
+    </video>
+</div>
+
+<div class="card mt">
+    <div class="card-head">
         <h2>Demo video</h2>
         <span class="spacer"></span>
         <span class="muted small">1 min 41 s · with subtitles</span>
