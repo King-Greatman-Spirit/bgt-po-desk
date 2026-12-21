@@ -505,6 +505,13 @@ function find_vendor(?string $code): ?array
     return $stmt->fetch() ?: null;
 }
 
+function find_vendor_by_id(int $id): ?array
+{
+    $stmt = getDB()->prepare('SELECT * FROM vendors WHERE id = ? LIMIT 1');
+    $stmt->execute([$id]);
+    return $stmt->fetch() ?: null;
+}
+
 /* ------------------------------------------------------------
  * The one delivery function
  * ---------------------------------------------------------- */
@@ -645,4 +652,113 @@ function po_email_html(array $po, string $vendorName): string
         . "<p style=\"font-size:11px;color:#69707d\">Reference: " . $poNo
         . " &middot; Automated delivery, do not reply to the sending mailbox.</p>"
         . "</div>";
+}
+
+/* ------------------------------------------------------------
+ * RFQ: request for quote, one email per vendor
+ * ---------------------------------------------------------- */
+
+function rfq_email_html(array $rfq, array $vendor): string
+{
+    $from = trim((string) setting('mail_from_name', '')) ?: 'BGT Procurement';
+    $due = $rfq['due_date']
+        ? '<p><strong>Quotes due by:</strong> ' . h((string) $rfq['due_date']) . '</p>'
+        : '';
+
+    return "<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1c2434\">"
+        . '<p>Dear ' . h((string) $vendor['name']) . ',</p>'
+        . '<p>We would like to request a quotation for the following:</p>'
+        . '<p><strong>' . h((string) $rfq['title']) . '</strong></p>'
+        . ($rfq['body'] ? '<p>' . nl2br(h((string) $rfq['body'])) . '</p>' : '')
+        . $due
+        . '<p>Please reply with your best price, delivery time and how long the quote is valid.</p>'
+        . '<p>Kind regards,<br>' . h($from) . '</p>'
+        . '<p style="font-size:11px;color:#69707d">Reference: RFQ #' . (int) $rfq['id']
+        . ' &middot; Automated delivery, do not reply to the sending mailbox.</p>'
+        . '</div>';
+}
+
+/** Send the RFQ to one recipient row. Returns [ok, detail]. */
+function rfq_send(int $recipientId): array
+{
+    $pdo = getDB();
+
+    $stmt = $pdo->prepare(
+        'SELECT rv.*, r.title, r.body, r.due_date, r.category,
+                v.name AS v_name, v.is_active AS v_active
+           FROM rfq_vendors rv
+           JOIN rfqs r ON r.id = rv.rfq_id
+           JOIN vendors v ON v.id = rv.vendor_id
+          WHERE rv.id = ?'
+    );
+    $stmt->execute([$recipientId]);
+    $row = $stmt->fetch();
+
+    if (!$row) {
+        return ['ok' => false, 'detail' => 'Recipient not found'];
+    }
+    if ($row['status'] === 'sent') {
+        return ['ok' => true, 'detail' => 'Already sent'];
+    }
+    if (!filter_var((string) $row['email'], FILTER_VALIDATE_EMAIL)) {
+        return rfq_record($row, 'failed', 'Vendor email is not valid: ' . $row['email']);
+    }
+    if ((int) $row['v_active'] !== 1) {
+        return rfq_record($row, 'failed', 'Vendor is inactive');
+    }
+
+    $result = send_mail(
+        (string) $row['email'],
+        (string) $row['v_name'],
+        'Request for Quote: ' . $row['title'],
+        rfq_email_html($row, $row)
+    );
+
+    return rfq_record($row, $result['ok'] ? 'sent' : 'failed', $result['detail']);
+}
+
+function rfq_record(array $row, string $status, string $detail): array
+{
+    getDB()->prepare(
+        'UPDATE rfq_vendors
+            SET status = ?, last_error = ?, attempts = attempts + 1, sent_at = ?
+          WHERE id = ?'
+    )->execute([$status, $detail, $status === 'sent' ? date('Y-m-d H:i:s') : $row['sent_at'], $row['id']]);
+
+    return ['ok' => $status === 'sent', 'detail' => $detail];
+}
+
+/** Send every waiting recipient of one RFQ. Returns [sent, failed]. */
+function rfq_send_all(int $rfqId): array
+{
+    $stmt = getDB()->prepare("SELECT id FROM rfq_vendors WHERE rfq_id = ? AND status = 'pending'");
+    $stmt->execute([$rfqId]);
+
+    $tally = ['sent' => 0, 'failed' => 0];
+    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        $result = rfq_send((int) $id);
+        $tally[$result['ok'] ? 'sent' : 'failed']++;
+    }
+
+    return $tally;
+}
+
+function rfq_stats(int $rfqId): array
+{
+    $stmt = getDB()->prepare(
+        "SELECT COUNT(*) AS total,
+                SUM(status = 'sent') AS sent,
+                SUM(status = 'failed') AS failed,
+                SUM(status = 'pending') AS pending
+           FROM rfq_vendors WHERE rfq_id = ?"
+    );
+    $stmt->execute([$rfqId]);
+    $row = $stmt->fetch() ?: [];
+
+    return [
+        'total'   => (int) ($row['total'] ?? 0),
+        'sent'    => (int) ($row['sent'] ?? 0),
+        'failed'  => (int) ($row['failed'] ?? 0),
+        'pending' => (int) ($row['pending'] ?? 0),
+    ];
 }

@@ -130,6 +130,7 @@ function page_start(string $title, string $active = '', string $helpKey = ''): v
     $nav = [
         'dashboard' => ['index.php',  'Overview'],
         'batch'     => ['batch-new.php', 'New batch'],
+        'rfq'       => ['rfqs.php', 'RFQs'],
         'vendors'   => ['vendors.php', 'Vendors'],
         'help'      => ['help.php', 'Help & guide'],
         'settings'  => ['settings.php', 'Settings'],

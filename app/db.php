@@ -98,6 +98,31 @@ function install_schema(PDO $pdo): void
 
         CREATE INDEX IF NOT EXISTS ix_deliveries_po ON deliveries(po_id);
 
+        CREATE TABLE IF NOT EXISTS rfqs (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            title      TEXT NOT NULL,
+            category   TEXT,
+            body       TEXT,
+            due_date   TEXT,
+            created_by INTEGER,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        CREATE TABLE IF NOT EXISTS rfq_vendors (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            rfq_id     INTEGER NOT NULL REFERENCES rfqs(id),
+            vendor_id  INTEGER NOT NULL REFERENCES vendors(id),
+            status     TEXT NOT NULL DEFAULT 'pending',
+            email      TEXT,
+            attempts   INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT,
+            sent_at    TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE (rfq_id, vendor_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_rfq_vendors_rfq ON rfq_vendors(rfq_id);
+
         CREATE TABLE IF NOT EXISTS settings (
             key   TEXT PRIMARY KEY,
             value TEXT
@@ -228,6 +253,9 @@ function delete_vendor(int $id): array
     $stmt = $pdo->prepare('DELETE FROM deliveries WHERE vendor_id = ?');
     $stmt->execute([$id]);
     $deliveries += $stmt->rowCount();
+
+    /* RFQ send records reference the vendor too. */
+    $pdo->prepare('DELETE FROM rfq_vendors WHERE vendor_id = ?')->execute([$id]);
 
     foreach ($pos as $p) {
         $files += delete_po_file((string) $p['file_path']) ? 1 : 0;

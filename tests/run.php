@@ -187,8 +187,25 @@ section('Batch stats');
 $stats = batch_stats($batchId);
 check('stats count each state', $stats['sent'] === 2 && $stats['unmatched'] === 1 && $stats['total'] === 3, json_encode($stats));
 
-section('Deleting');
-$badVendorId = (int) find_vendor('BGT-BAD')['id'];
+section('RFQ');
+$pdo->exec("INSERT INTO rfqs (title, category, body, due_date) VALUES ('Hose quote', 'Marine Equipment', 'Need 10 hoses', '2027-01-15')");
+$rfqId = (int) $pdo->lastInsertId();
+$recipient = $pdo->prepare('INSERT INTO rfq_vendors (rfq_id, vendor_id, email) SELECT ?, id, email FROM vendors WHERE id = ?');
+$recipient->execute([$rfqId, (int) find_vendor('BGT-V0001')['id']]);
+$recipient->execute([$rfqId, (int) find_vendor('BGT-BAD')['id']]);
+$tally = rfq_send_all($rfqId);
+check('RFQ sends one email per vendor', $tally['sent'] === 2 && $tally['failed'] === 0, json_encode($tally));
+$rfqStats = rfq_stats($rfqId);
+check('RFQ stats count what was sent', $rfqStats['sent'] === 2 && $rfqStats['pending'] === 0, json_encode($rfqStats));
+$rfqMails = 0;
+foreach (glob($tmpOutbox . '/*/*.eml') ?: [] as $file) {
+    if (str_contains((string) file_get_contents($file), 'Request for Quote: Hose quote')) {
+        $rfqMails++;
+    }
+}
+check('RFQ email carries the subject', $rfqMails >= 2, "found=$rfqMails");
+
+section('Deleting');$badVendorId = (int) find_vendor('BGT-BAD')['id'];
 [$dPos, $dDel, $dFiles] = delete_vendor($badVendorId);
 check(
     'deleting a vendor deletes its POs and delivery records',
