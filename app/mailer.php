@@ -151,8 +151,8 @@ function smtp_send_mail(string $toEmail, string $toName, string $subject, string
 
         if ($secure === 'tls') {
             smtp_cmd($fp, 'STARTTLS', [220]);
-            if (!stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
-                return ['ok' => false, 'detail' => 'TLS negotiation failed'];
+            if (!smtp_start_tls($fp)) {
+                return ['ok' => false, 'detail' => 'TLS negotiation failed or timed out'];
             }
             smtp_cmd($fp, 'EHLO bgt-local', [250]);
         }
@@ -184,8 +184,35 @@ function smtp_send_mail(string $toEmail, string $toName, string $subject, string
     }
 }
 
-function smtp_cmd($fp, string $command, array $codes): string
+/**
+ * TLS handshake with a hard timeout. stream_socket_enable_crypto() can
+ * wait forever on a blocking socket, which made sending appear to hang.
+ */
+function smtp_start_tls($fp, int $timeout = 15): bool
 {
+    stream_set_blocking($fp, false);
+    $deadline = microtime(true) + $timeout;
+    $ok = false;
+
+    while (microtime(true) < $deadline) {
+        $result = @stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
+        if ($result === true) {
+            $ok = true;
+            break;
+        }
+        if ($result === false) {
+            break;
+        }
+        $read = [$fp];
+        $write = $except = null;
+        @stream_select($read, $write, $except, 0, 200000);
+    }
+
+    stream_set_blocking($fp, true);
+    return $ok;
+}
+
+function smtp_cmd($fp, string $command, array $codes): string{
     fwrite($fp, $command . "\r\n");
     $reply = smtp_expect($fp, $codes);
     if ($reply === null) {

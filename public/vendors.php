@@ -286,7 +286,7 @@ page_start('Vendors', 'vendors', 'vendors');
                     <tr>
                         <td><input type="checkbox" class="row-check" name="ids[]" value="<?= (int) $v['id'] ?>" form="bulk"></td>
                         <td class="mono"><?= h($v['code']) ?></td>
-                        <td><?= h($v['name']) ?></td>
+                        <td><a href="vendor.php?id=<?= (int) $v['id'] ?>"><?= h($v['name']) ?></a></td>
                         <td>
                             <?php if ($v['category']): ?>
                                 <?php foreach (category_list($v['category']) as $cat): ?>
@@ -305,6 +305,7 @@ page_start('Vendors', 'vendors', 'vendors');
                             <?php endif; ?>
                         </td>
                         <td class="right nowrap">
+                            <a class="btn btn-sm" href="vendor.php?id=<?= (int) $v['id'] ?>">View</a>
                             <a class="btn btn-sm" href="vendors.php?edit=<?= (int) $v['id'] ?>">Edit</a>
                             <form method="post" style="display:inline">
                                 <?= csrf_field() ?>
