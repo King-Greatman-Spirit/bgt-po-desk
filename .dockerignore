@@ -1,0 +1,5 @@
+# Runtime data and secrets never go into the image
+storage/
+samples/real/
+.git/
+tests/

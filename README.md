@@ -151,6 +151,16 @@ You get an `https://…` link that works for a few hours. **Only put the seeded 
 
 Copy the folder, point the domain at `public/`, ensure PHP 8.2+ with `pdo_sqlite`. `storage/` must sit outside the document root — that is already how this is laid out.
 
+**One-click deploy on Render (free plan)**
+
+`Dockerfile` and `render.yaml` are included, so the repo can be deployed as-is:
+
+1. Sign in at [render.com](https://render.com) with your GitHub account.
+2. **New → Blueprint**, pick this repository, apply.
+3. Render builds the Docker image and gives you an `https://bgt-po-desk.onrender.com` link.
+
+The database is seeded with demo data on first boot, and the free plan sleeps after a while of inactivity (the first visit is then slow). Data added in the demo is lost on redeploy.
+
 ---
 
 ## Design decisions (the KISS / DRY part)

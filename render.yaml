@@ -1,0 +1,8 @@
+# One-click deploy on Render: New + Blueprint, pick this repo.
+services:
+  - type: web
+    name: bgt-po-desk
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    autoDeploy: true
