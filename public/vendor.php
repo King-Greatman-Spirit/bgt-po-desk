@@ -26,7 +26,7 @@ $stmt->execute([$vendor['id']]);
 $pos = $stmt->fetchAll();
 
 $stmt = $pdo->prepare(
-    'SELECT d.*, p.po_no
+    'SELECT d.*, p.po_no, p.id AS po_ref
        FROM deliveries d
   LEFT JOIN pos p ON p.id = d.po_id
       WHERE d.vendor_id = ? OR p.vendor_id = ?
@@ -93,7 +93,7 @@ page_start('Vendor · ' . $vendor['name'], 'vendors', 'vendors');
         <?php else: ?>
             <div class="table-scroll mt">
                 <table>
-                    <thead><tr><th>When</th><th>PO</th><th>To</th><th>Result</th></tr></thead>
+                    <thead><tr><th>When</th><th>PO</th><th>To</th><th>Result</th><th class="right"></th></tr></thead>
                     <tbody>
                     <?php foreach ($deliveries as $d): ?>
                         <tr>
@@ -104,6 +104,11 @@ page_start('Vendor · ' . $vendor['name'], 'vendors', 'vendors');
                                 <span class="badge <?= h($d['status']) ?>"><?= h($d['status']) ?></span>
                                 <?php if ($d['detail']): ?>
                                     <div class="small muted"><?= h($d['detail']) ?></div>
+                                <?php endif; ?>
+                            </td>
+                            <td class="right">
+                                <?php if ($d['po_ref']): ?>
+                                    <a class="btn btn-sm" href="po.php?id=<?= (int) $d['po_ref'] ?>">View</a>
                                 <?php endif; ?>
                             </td>
                         </tr>
