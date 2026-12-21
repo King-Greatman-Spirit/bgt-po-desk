@@ -32,6 +32,20 @@ page_start('Help & guide', 'help');
     </div>
 </div>
 
+<div class="card mt">
+    <div class="card-head">
+        <h2>Demo video</h2>
+        <span class="spacer"></span>
+        <span class="muted small">1 min 41 s · with subtitles</span>
+    </div>
+    <video class="mt" controls preload="metadata" poster="demo/thumbnail.png"
+           style="width:100%;max-width:900px;border-radius:8px">
+        <source src="demo/bgt-demo.mp4" type="video/mp4">
+        <track kind="subtitles" src="demo/bgt-demo.vtt" srclang="en" label="English" default>
+        Your browser cannot play this video. <a href="demo/bgt-demo.mp4">Download it instead</a>.
+    </video>
+</div>
+
 <div class="help-grid mt">
 
     <nav class="toc">
