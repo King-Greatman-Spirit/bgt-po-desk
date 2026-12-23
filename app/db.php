@@ -123,6 +123,14 @@ function install_schema(PDO $pdo): void
 
         CREATE INDEX IF NOT EXISTS ix_rfq_vendors_rfq ON rfq_vendors(rfq_id);
 
+        CREATE TABLE IF NOT EXISTS rfq_presets (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind       TEXT NOT NULL CHECK (kind IN ('title', 'category')),
+            value      TEXT NOT NULL COLLATE NOCASE,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE (kind, value)
+        );
+
         CREATE TABLE IF NOT EXISTS settings (
             key   TEXT PRIMARY KEY,
             value TEXT

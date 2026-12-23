@@ -188,6 +188,11 @@ $stats = batch_stats($batchId);
 check('stats count each state', $stats['sent'] === 2 && $stats['unmatched'] === 1 && $stats['total'] === 3, json_encode($stats));
 
 section('RFQ');
+$preset = $pdo->prepare('INSERT OR IGNORE INTO rfq_presets (kind, value) VALUES (?, ?)');
+$preset->execute(['title', 'Hose quote']);
+$preset->execute(['category', 'Marine Equipment']);
+$presetCount = (int) $pdo->query("SELECT COUNT(*) FROM rfq_presets WHERE value IN ('Hose quote', 'Marine Equipment')")->fetchColumn();
+check('RFQ custom titles and categories can be saved as reusable presets', $presetCount === 2);
 $pdo->exec("INSERT INTO rfqs (title, category, body, due_date) VALUES ('Hose quote', 'Marine Equipment', 'Need 10 hoses', '2027-01-15')");
 $rfqId = (int) $pdo->lastInsertId();
 $recipient = $pdo->prepare('INSERT INTO rfq_vendors (rfq_id, vendor_id, email) SELECT ?, id, email FROM vendors WHERE id = ?');

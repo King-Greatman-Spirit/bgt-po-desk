@@ -21,6 +21,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $body = rfq_clean_body((string) ($_POST['body'] ?? ''));
         $due = trim((string) ($_POST['due_date'] ?? ''));
+        $saveTitle = isset($_POST['save_title']) && $titleChoice === '__custom';
+        $saveCategory = isset($_POST['save_category']) && $category !== ''
+            && trim((string) ($_POST['category'] ?? '')) === '__custom';
 
         if ($title === '') {
             flash('error', 'Give the RFQ a title.');
@@ -34,6 +37,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     (int) (current_user()['id'] ?? 0),
                 ]);
             $rfqId = (int) $pdo->lastInsertId();
+
+            $savePreset = $pdo->prepare('INSERT OR IGNORE INTO rfq_presets (kind, value) VALUES (?, ?)');
+            if ($saveTitle) {
+                $savePreset->execute(['title', $title]);
+            }
+            if ($saveCategory) {
+                $savePreset->execute(['category', $category]);
+            }
 
             /* Vendors of the chosen category are added up front; you can
                still remove or add more before sending. */
@@ -56,6 +67,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $rfqs = $pdo->query('SELECT * FROM rfqs ORDER BY id DESC')->fetchAll();
+$savedTitles = array_column($pdo->query("SELECT value FROM rfq_presets WHERE kind = 'title' ORDER BY value")->fetchAll(), 'value');
+$titleOptions = array_values(array_unique(array_merge($savedTitles, array_column($rfqs, 'title'))));
+sort($titleOptions, SORT_NATURAL | SORT_FLAG_CASE);
+$savedCategories = array_column($pdo->query("SELECT value FROM rfq_presets WHERE kind = 'category' ORDER BY value")->fetchAll(), 'value');
 
 $categoryCounts = [];
 foreach ($pdo->query('SELECT category FROM vendors') as $row) {
@@ -82,12 +97,13 @@ page_start('RFQs', 'rfq', 'rfq');
                 <select id="title-choice" name="title_choice" required>
                     <option value="">Choose a saved title…</option>
                     <option value="__custom">➕ Customize title…</option>
-                    <?php foreach (array_unique(array_column($rfqs, 'title')) as $savedTitle): ?>
+                    <?php foreach ($titleOptions as $savedTitle): ?>
                         <option value="<?= h($savedTitle) ?>"><?= h($savedTitle) ?></option>
                     <?php endforeach; ?>
                 </select>
                 <input id="title-custom" name="title_custom" type="text" placeholder="Enter a new RFQ title" hidden disabled>
                 <button id="title-saved-toggle" class="btn btn-sm customize-back" type="button" hidden>← Choose a saved title</button>
+                <label id="save-title-wrap" class="preset-save" hidden><input type="checkbox" name="save_title" value="1"> Save this title for future RFQs</label>
                 <span class="hint">This is the subject line: “Request for Quote: …”</span>
             </div>
 
@@ -97,12 +113,18 @@ page_start('RFQs', 'rfq', 'rfq');
                     <select id="category" name="category">
                         <option value="">All active vendors</option>
                         <option value="__custom">➕ Customize category…</option>
+                        <?php foreach ($savedCategories as $c): ?>
+                            <?php if (!isset($categoryCounts[$c])): ?>
+                                <option value="<?= h($c) ?>"><?= h($c) ?> (saved)</option>
+                            <?php endif; ?>
+                        <?php endforeach; ?>
                         <?php foreach ($categoryCounts as $c => $n): ?>
                             <option value="<?= h($c) ?>"><?= h($c) ?> (<?= $n ?>)</option>
                         <?php endforeach; ?>
                     </select>
                     <input id="category-custom" name="category_custom" type="text" placeholder="Enter a new category" hidden disabled>
                     <button id="category-saved-toggle" class="btn btn-sm customize-back" type="button" hidden>← Choose a saved category</button>
+                    <label id="save-category-wrap" class="preset-save" hidden><input type="checkbox" name="save_category" value="1"> Save this category for future RFQs</label>
                     <span class="hint">Every active vendor in it is added (you can remove some later).</span>
                 </div>
                 <div class="field">
@@ -218,10 +240,12 @@ page_start('RFQs', 'rfq', 'rfq');
         $('title-custom').hidden = !titleIsCustom;
         $('title-custom').disabled = !titleIsCustom;
         $('title-saved-toggle').hidden = !titleIsCustom;
+        $('save-title-wrap').hidden = !titleIsCustom;
         $('category').hidden = isCustomCategory;
         $('category-custom').hidden = !isCustomCategory;
         $('category-custom').disabled = !isCustomCategory;
         $('category-saved-toggle').hidden = !isCustomCategory;
+        $('save-category-wrap').hidden = !isCustomCategory;
         $('body').value = body;
         $('p-cat').textContent = cat || 'All active vendors';
         $('p-subject').textContent = 'Request for Quote: ' + (title || '…');
