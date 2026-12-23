@@ -11,12 +11,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
 
     if ($action === 'create') {
-        $title = trim((string) ($_POST['title'] ?? ''));
+        $titleChoice = trim((string) ($_POST['title_choice'] ?? ''));
+        $title = $titleChoice === '__custom'
+            ? trim((string) ($_POST['title_custom'] ?? ''))
+            : $titleChoice;
         $category = trim((string) ($_POST['category'] ?? ''));
-        if ($category === '__new') {
-            $category = trim((string) ($_POST['new_category'] ?? ''));
+        if ($category === '__custom') {
+            $category = trim((string) ($_POST['category_custom'] ?? ''));
         }
-        $body = trim((string) ($_POST['body'] ?? ''));
+        $body = rfq_clean_body((string) ($_POST['body'] ?? ''));
         $due = trim((string) ($_POST['due_date'] ?? ''));
 
         if ($title === '') {
@@ -75,27 +78,31 @@ page_start('RFQs', 'rfq', 'rfq');
             <input type="hidden" name="action" value="create">
 
             <div class="field">
-                <label for="title">📝 Title</label>
-                <input id="title" name="title" type="text" required list="titles"
-                       placeholder="e.g. Supply of hydraulic hoses">
+                <label for="title-choice">📝 Title</label>
+                <select id="title-choice" name="title_choice" required>
+                    <option value="">Choose a saved title…</option>
+                    <option value="__custom">➕ Customize title…</option>
+                    <?php foreach (array_unique(array_column($rfqs, 'title')) as $savedTitle): ?>
+                        <option value="<?= h($savedTitle) ?>"><?= h($savedTitle) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <input id="title-custom" name="title_custom" type="text" placeholder="Enter a new RFQ title" hidden disabled>
+                <button id="title-saved-toggle" class="btn btn-sm customize-back" type="button" hidden>← Choose a saved title</button>
                 <span class="hint">This is the subject line: “Request for Quote: …”</span>
             </div>
-            <datalist id="titles">
-                <?php foreach ($rfqs as $r): ?>
-                    <option value="<?= h($r['title']) ?>">
-                <?php endforeach; ?>
-            </datalist>
 
             <div class="grid-2">
                 <div class="field">
                     <label for="category">🏷️ Category</label>
                     <select id="category" name="category">
                         <option value="">All active vendors</option>
+                        <option value="__custom">➕ Customize category…</option>
                         <?php foreach ($categoryCounts as $c => $n): ?>
                             <option value="<?= h($c) ?>"><?= h($c) ?> (<?= $n ?>)</option>
                         <?php endforeach; ?>
-                        <option value="__new">➕ New category…</option>
                     </select>
+                    <input id="category-custom" name="category_custom" type="text" placeholder="Enter a new category" hidden disabled>
+                    <button id="category-saved-toggle" class="btn btn-sm customize-back" type="button" hidden>← Choose a saved category</button>
                     <span class="hint">Every active vendor in it is added (you can remove some later).</span>
                 </div>
                 <div class="field">
@@ -104,16 +111,17 @@ page_start('RFQs', 'rfq', 'rfq');
                 </div>
             </div>
 
-            <div class="field" id="new-category-field" hidden>
-                <label for="new_category">New category name</label>
-                <input id="new_category" name="new_category" type="text" placeholder="e.g. Drilling Equipment">
-            </div>
-
             <div class="field">
                 <label for="body">✍️ Message to vendors</label>
-                <textarea id="body" name="body" rows="6"
-                          placeholder="What you need, quantity, site, delivery location..."></textarea>
-                <span class="hint">It goes into the email exactly as you write it. Watch the preview →</span>
+                <div class="editor-tools" role="toolbar" aria-label="Message formatting">
+                    <button class="btn btn-sm" type="button" data-command="bold" title="Bold"><strong>B</strong></button>
+                    <button class="btn btn-sm" type="button" data-command="italic" title="Italic"><em>I</em></button>
+                    <button class="btn btn-sm" type="button" data-command="removeFormat" title="Normal text">Normal</button>
+                </div>
+                <div id="body-editor" class="rich-editor" contenteditable="true" role="textbox" aria-multiline="true"
+                     data-placeholder="What you need, quantity, site, delivery location..."></div>
+                <textarea id="body" name="body" hidden></textarea>
+                <span class="hint">Select text and choose bold, italic or normal. The preview shows the email formatting.</span>
             </div>
 
             <button class="btn btn-primary" type="submit">✅ Create RFQ</button>
@@ -127,7 +135,7 @@ page_start('RFQs', 'rfq', 'rfq');
             <span class="muted small">updates as you type</span>
         </div>
 
-        <div class="table-scroll mt">
+        <div class="table-scroll table-fit mt">
             <table>
                 <tbody>
                     <tr><td style="width:90px"><strong>From</strong></td><td><?= h(setting('mail_from_name', '') ?: 'BGT Procurement') ?></td></tr>
@@ -185,24 +193,67 @@ page_start('RFQs', 'rfq', 'rfq');
 <script>
 (() => {
     const $ = id => document.getElementById(id);
+    const safeEditorHtml = () => {
+        const copy = $('body-editor').cloneNode(true);
+        const allowed = new Set(['P', 'BR', 'STRONG', 'B', 'EM', 'I', 'U', 'UL', 'OL', 'LI']);
+        copy.querySelectorAll('*').forEach(node => {
+            if (!allowed.has(node.tagName)) {
+                node.replaceWith(document.createTextNode(node.textContent || ''));
+                return;
+            }
+            [...node.attributes].forEach(attribute => node.removeAttribute(attribute.name));
+        });
+        return copy.innerHTML;
+    };
     const update = () => {
-        const title = $('title').value.trim();
-        const body = $('body').value.trim();
+        const titleIsCustom = $('title-choice').value === '__custom';
+        const title = titleIsCustom ? $('title-custom').value.trim() : $('title-choice').value;
+        const editor = $('body-editor');
+        const body = safeEditorHtml().trim();
         const due = $('due_date').value;
-        const isNew = $('category').value === '__new';
-        const cat = isNew ? $('new_category').value.trim() : $('category').value;
+        const isCustomCategory = $('category').value === '__custom';
+        const cat = isCustomCategory ? $('category-custom').value.trim() : $('category').value;
 
-        $('new-category-field').hidden = !isNew;
+        $('title-choice').hidden = titleIsCustom;
+        $('title-custom').hidden = !titleIsCustom;
+        $('title-custom').disabled = !titleIsCustom;
+        $('title-saved-toggle').hidden = !titleIsCustom;
+        $('category').hidden = isCustomCategory;
+        $('category-custom').hidden = !isCustomCategory;
+        $('category-custom').disabled = !isCustomCategory;
+        $('category-saved-toggle').hidden = !isCustomCategory;
+        $('body').value = body;
         $('p-cat').textContent = cat || 'All active vendors';
         $('p-subject').textContent = 'Request for Quote: ' + (title || '…');
         $('p-title').textContent = title || '…';
-        $('p-body').textContent = body || 'What you need, quantity, site, delivery location...';
-        $('p-body').style.opacity = body ? 1 : .55;
+        $('p-body').innerHTML = body || 'What you need, quantity, site, delivery location...';
+        $('p-body').style.opacity = editor.textContent.trim() ? 1 : .55;
         $('p-due').textContent = due ? 'Quotes due by: ' + due : '';
     };
-    ['title', 'body', 'due_date', 'category', 'new_category'].forEach(id => {
+    ['title-choice', 'title-custom', 'body-editor', 'due_date', 'category', 'category-custom'].forEach(id => {
         $(id).addEventListener('input', update);
         $(id).addEventListener('change', update);
+    });
+    document.querySelectorAll('[data-command]').forEach(button => {
+        button.addEventListener('mousedown', event => event.preventDefault());
+        button.addEventListener('click', () => {
+            $('body-editor').focus();
+            document.execCommand(button.dataset.command, false);
+            update();
+        });
+    });
+    $('title-saved-toggle').addEventListener('click', () => {
+        $('title-choice').value = '';
+        update();
+        $('title-choice').focus();
+    });
+    $('category-saved-toggle').addEventListener('click', () => {
+        $('category').value = '';
+        update();
+        $('category').focus();
+    });
+    document.querySelector('form.stack').addEventListener('submit', () => {
+        $('body').value = safeEditorHtml().trim();
     });
     update();
 })();

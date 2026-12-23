@@ -204,6 +204,14 @@ foreach (glob($tmpOutbox . '/*/*.eml') ?: [] as $file) {
     }
 }
 check('RFQ email carries the subject', $rfqMails >= 2, "found=$rfqMails");
+$sampleRfq = ['id' => $rfqId, 'title' => 'Hose quote', 'body' => '<p><strong>Need</strong> 10 hoses</p>', 'due_date' => '2027-01-15'];
+check(
+    'RFQ email greets the vendor and keeps safe formatting',
+    str_contains(rfq_email_html($sampleRfq, ['v_name' => 'Zenith Oilfield Supplies']), 'Dear Zenith Oilfield Supplies,')
+        && str_contains(rfq_email_html($sampleRfq, ['name' => 'Zenith Oilfield Supplies']), '<strong>Need</strong> 10 hoses')
+);
+$cleaned = rfq_clean_body('<p onclick="bad()"><strong>Bold</strong><script>alert(1)</script></p>');
+check('RFQ rich text keeps safe formatting only', $cleaned === '<p><strong>Bold</strong>alert(1)</p>', $cleaned);
 
 section('Deleting');$badVendorId = (int) find_vendor('BGT-BAD')['id'];
 [$dPos, $dDel, $dFiles] = delete_vendor($badVendorId);

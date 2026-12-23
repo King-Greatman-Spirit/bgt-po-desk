@@ -661,21 +661,29 @@ function po_email_html(array $po, string $vendorName): string
 function rfq_email_html(array $rfq, array $vendor): string
 {
     $from = trim((string) setting('mail_from_name', '')) ?: 'BGT Procurement';
+    $vendorName = (string) ($vendor['name'] ?? $vendor['v_name'] ?? 'Vendor');
     $due = $rfq['due_date']
         ? '<p><strong>Quotes due by:</strong> ' . h((string) $rfq['due_date']) . '</p>'
         : '';
 
     return "<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1c2434\">"
-        . '<p>Dear ' . h((string) $vendor['name']) . ',</p>'
+        . '<p>Dear ' . h($vendorName) . ',</p>'
         . '<p>We would like to request a quotation for the following:</p>'
         . '<p><strong>' . h((string) $rfq['title']) . '</strong></p>'
-        . ($rfq['body'] ? '<p>' . nl2br(h((string) $rfq['body'])) . '</p>' : '')
+        . ($rfq['body'] ? '<div>' . rfq_clean_body((string) $rfq['body']) . '</div>' : '')
         . $due
         . '<p>Please reply with your best price, delivery time and how long the quote is valid.</p>'
         . '<p>Kind regards,<br>' . h($from) . '</p>'
         . '<p style="font-size:11px;color:#69707d">Reference: RFQ #' . (int) $rfq['id']
         . ' &middot; Automated delivery, do not reply to the sending mailbox.</p>'
         . '</div>';
+}
+
+/** Allow only simple formatting from the RFQ rich-text editor. */
+function rfq_clean_body(string $body): string
+{
+    $body = strip_tags($body, '<p><br><strong><b><em><i><u><ul><ol><li>');
+    return preg_replace('/<([a-z0-9]+)\b[^>]*>/i', '<$1>', $body) ?? '';
 }
 
 /** Send the RFQ to one recipient row. Returns [ok, detail]. */
@@ -711,7 +719,7 @@ function rfq_send(int $recipientId): array
         (string) $row['email'],
         (string) $row['v_name'],
         'Request for Quote: ' . $row['title'],
-        rfq_email_html($row, $row)
+        rfq_email_html($row, ['name' => $row['v_name']])
     );
 
     return rfq_record($row, $result['ok'] ? 'sent' : 'failed', $result['detail']);

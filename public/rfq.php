@@ -98,14 +98,14 @@ page_start('RFQ · ' . $rfq['title'], 'rfq', 'rfq');
             </span>
         </div>
 
-        <div class="table-scroll">
+        <div class="table-scroll table-fit mt">
             <table>
                 <thead><tr><th style="width:150px">Field</th><th>Value</th></tr></thead>
                 <tbody>
                     <tr><td><strong>Title</strong></td><td><?= h($rfq['title']) ?></td></tr>
                     <tr><td><strong>Category</strong></td><td><?= h($rfq['category'] ?: '—') ?></td></tr>
                     <tr><td><strong>Quotes due</strong></td><td><?= h($rfq['due_date'] ?: '—') ?></td></tr>
-                    <tr><td><strong>Message</strong></td><td><?= nl2br(h((string) $rfq['body'])) ?: '—' ?></td></tr>
+                    <tr><td><strong>Message</strong></td><td><?= $rfq['body'] ? rfq_clean_body((string) $rfq['body']) : '—' ?></td></tr>
                     <tr><td><strong>Created</strong></td><td><?= h(fmt_dt($rfq['created_at'])) ?></td></tr>
                     <tr><td><strong>Vendors</strong></td><td><?= $stats['total'] ?> (<?= $stats['pending'] ?> waiting, <?= $stats['failed'] ?> failed)</td></tr>
                 </tbody>
@@ -128,7 +128,7 @@ page_start('RFQ · ' . $rfq['title'], 'rfq', 'rfq');
             <span class="muted small">exactly what a vendor receives</span>
         </div>
 
-        <div class="table-scroll mt">
+        <div class="table-scroll table-fit mt">
             <table>
                 <tbody>
                     <tr><td style="width:90px"><strong>From</strong></td><td><?= h(setting('mail_from_name', '') ?: 'BGT Procurement') ?></td></tr>
