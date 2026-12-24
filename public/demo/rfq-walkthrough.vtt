@@ -1,13 +1,73 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:04.000
-An RFQ asks suppliers for prices before you decide which vendor to use.
+00:00.100 --> 00:03.762
+Welcome to the BGT PO Desk RFQ walkthrough.
 
-00:00:04.000 --> 00:00:11.000
-Choose a saved title and category, or choose Customize. Save custom values for future RFQs.
+00:03.712 --> 00:12.075
+An RFQ, or request for quotation, lets you describe what you need, invite one or more vendors to quote, and track each delivery.
 
-00:00:11.000 --> 00:00:18.000
-Set the deadline and describe the quantity, specification and delivery location. Preview the exact email.
+00:12.075 --> 00:15.662
+Start by choosing a clear RFQ title and category.
 
-00:00:18.000 --> 00:00:34.000
-Add vendors, then send individually or send all waiting. Each gets a separate email. Demo mode only writes to the outbox.
+00:15.662 --> 00:20.237
+You can use a saved option, or choose Customize to enter a new one.
+
+00:20.237 --> 00:25.787
+Select Save for future RFQs if you want to reuse a custom title or category next time.
+
+00:25.787 --> 00:29.425
+Set a quote deadline, then write the requirement.
+
+00:29.425 --> 00:37.237
+Be specific about quantities, specifications, delivery location, and any details vendors need to price the work accurately.
+
+00:37.237 --> 00:40.562
+Before sending, review the email preview.
+
+00:40.562 --> 00:44.500
+Check the subject, deadline, and request details.
+
+00:44.500 --> 00:50.137
+The preview shows the message vendors will receive, so correct anything unclear before you continue.
+
+00:50.137 --> 00:54.062
+Add one vendor or select several vendors for this RFQ.
+
+00:54.062 --> 00:57.800
+The same vendor can also be added to other RFQs.
+
+00:57.800 --> 01:07.425
+Each RFQ and vendor combination becomes its own delivery row, so one request can go to many vendors, and a vendor can receive separate requests for different RFQs.
+
+01:07.425 --> 01:11.237
+Open the RFQ sending queue to manage deliveries together.
+
+01:11.237 --> 01:16.175
+Filter by RFQ or vendor, then tick only the pending rows you want to send.
+
+01:16.175 --> 01:22.825
+Choose Send selected to send those rows, or choose Send all waiting to send every pending delivery in the current view.
+
+01:22.825 --> 01:27.387
+You can select deliveries across different RFQs and vendors in one run.
+
+01:27.387 --> 01:33.162
+After each send attempt, check the row’s status, attempt count, and last activity.
+
+01:33.162 --> 01:35.687
+Sent rows include View email.
+
+01:35.687 --> 01:43.125
+Open it to review the saved message details, including the recipient, subject, content, and delivery information.
+
+01:43.125 --> 01:48.387
+Each vendor receives a separate email; vendors are not shown one another’s addresses.
+
+01:48.387 --> 01:55.062
+In this hosted demo, email delivery is recorded in the demo outbox and does not contact real suppliers.
+
+01:55.062 --> 01:57.800
+Review your selections before sending.
+
+01:57.800 --> 02:03.775
+That’s the RFQ workflow: create, preview, choose vendors, send, and verify.

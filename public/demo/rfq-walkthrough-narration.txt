@@ -1,0 +1,25 @@
+BGT PO Desk — RFQ walkthrough narration
+Target delivery: friendly, clear, instructional voice; about 90 seconds.
+
+[Opening]
+Welcome to the BGT PO Desk RFQ walkthrough. An RFQ, or request for quotation, lets you describe what you need, invite one or more vendors to quote, and track each delivery.
+
+[Create the request]
+Start by choosing a clear RFQ title and category. You can use a saved option, or choose Customize to enter a new one. Select Save for future RFQs if you want to reuse a custom title or category next time.
+
+Set a quote deadline, then write the requirement. Be specific about quantities, specifications, delivery location, and any details vendors need to price the work accurately.
+
+[Preview]
+Before sending, review the email preview. Check the subject, deadline, and request details. The preview shows the message vendors will receive, so correct anything unclear before you continue.
+
+[Choose vendors]
+Add one vendor or select several vendors for this RFQ. The same vendor can also be added to other RFQs. Each RFQ and vendor combination becomes its own delivery row, so one request can go to many vendors, and a vendor can receive separate requests for different RFQs.
+
+[Send selected or all]
+Open the RFQ sending queue to manage deliveries together. Filter by RFQ or vendor, then tick only the pending rows you want to send. Choose Send selected to send those rows, or choose Send all waiting to send every pending delivery in the current view. You can select deliveries across different RFQs and vendors in one run.
+
+[Track and inspect]
+After each send attempt, check the row’s status, attempt count, and last activity. Sent rows include View email. Open it to review the saved message details, including the recipient, subject, content, and delivery information.
+
+[Safety and close]
+Each vendor receives a separate email; vendors are not shown one another’s addresses. In this hosted demo, email delivery is recorded in the demo outbox and does not contact real suppliers. Review your selections before sending. That’s the RFQ workflow: create, preview, choose vendors, send, and verify.
