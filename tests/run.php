@@ -53,7 +53,7 @@ check('vendor code token found', in_array('BGT-V0012', $tokens, true));
 
 section('Vendor names');
 $pdo->exec("INSERT INTO vendors (code, name, email) VALUES ('V-9001', 'Atlas Demo Supplies Ltd', 'accounts@atlas.example')");
-check('normalise_name strips punctuation', normalise_name('Atlas Demo Supplies, Ltd.') === 'Atlas Demo Supplies LTD');
+check('normalise_name strips punctuation', normalise_name('Atlas Demo Supplies, Ltd.') === 'ATLAS DEMO SUPPLIES LTD');
 check('find_vendor_by_name exact', (find_vendor_by_name('Atlas Demo Supplies LTD')['code'] ?? '') === 'V-9001');
 check('find_vendor_by_name tolerates LIMITED', (find_vendor_by_name('Atlas Demo Supplies Limited')['code'] ?? '') === 'V-9001');
 check('find_vendor_by_name rejects short junk', find_vendor_by_name('LTD') === null);
