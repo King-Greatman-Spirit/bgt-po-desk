@@ -142,6 +142,19 @@ function install_schema(PDO $pdo): void
     if (!in_array('category', $columns, true)) {
         $pdo->exec('ALTER TABLE vendors ADD COLUMN category TEXT');
     }
+
+    $rfqVendorColumns = array_column($pdo->query('PRAGMA table_info(rfq_vendors)')->fetchAll(), 'name');
+    foreach ([
+        'sent_subject' => 'TEXT',
+        'sent_body_html' => 'TEXT',
+        'sent_to' => 'TEXT',
+        'sent_vendor_name' => 'TEXT',
+        'sent_from_name' => 'TEXT',
+    ] as $column => $type) {
+        if (!in_array($column, $rfqVendorColumns, true)) {
+            $pdo->exec("ALTER TABLE rfq_vendors ADD COLUMN {$column} {$type}");
+        }
+    }
 }
 
 function install_defaults(PDO $pdo): void

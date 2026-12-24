@@ -34,9 +34,9 @@ page_start('Help & guide', 'help');
 
 <div class="card mt">
     <div class="card-head">
-        <h2>Walkthrough video</h2>
+        <h2>PO Desk walkthrough</h2>
         <span class="spacer"></span>
-        <span class="muted small">Upload → manifest → preview → batch</span>
+        <span class="muted small">Upload → match → preview → send → retry</span>
     </div>
     <video class="mt" controls preload="metadata"
            style="width:100%;max-width:900px;border-radius:8px">
@@ -47,15 +47,15 @@ page_start('Help & guide', 'help');
 
 <div class="card mt">
     <div class="card-head">
-        <h2>Demo video</h2>
+        <h2>RFQ walkthrough</h2>
         <span class="spacer"></span>
-        <span class="muted small">1 min 41 s · with subtitles</span>
+        <span class="muted small">Create → preview → select vendors → send · captions included</span>
     </div>
-    <video class="mt" controls preload="metadata" poster="demo/thumbnail.png"
+    <video class="mt" controls preload="metadata"
            style="width:100%;max-width:900px;border-radius:8px">
-        <source src="demo/bgt-demo.mp4" type="video/mp4">
-        <track kind="subtitles" src="demo/bgt-demo.vtt" srclang="en" label="English" default>
-        Your browser cannot play this video. <a href="demo/bgt-demo.mp4">Download it instead</a>.
+        <source src="demo/rfq-walkthrough.mp4" type="video/mp4">
+        <track kind="subtitles" src="demo/rfq-walkthrough.vtt" srclang="en" label="English" default>
+        Your browser cannot play this video. <a href="demo/rfq-walkthrough.mp4">Download it instead</a>.
     </video>
 </div>
 

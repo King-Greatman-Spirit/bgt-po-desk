@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+An RFQ asks suppliers for prices before you decide which vendor to use.
+
+00:00:04.000 --> 00:00:11.000
+Choose a saved title and category, or choose Customize. Save custom values for future RFQs.
+
+00:00:11.000 --> 00:00:18.000
+Set the deadline and describe the quantity, specification and delivery location. Preview the exact email.
+
+00:00:18.000 --> 00:00:34.000
+Add vendors, then send individually or send all waiting. Each gets a separate email. Demo mode only writes to the outbox.

@@ -198,8 +198,35 @@ $rfqId = (int) $pdo->lastInsertId();
 $recipient = $pdo->prepare('INSERT INTO rfq_vendors (rfq_id, vendor_id, email) SELECT ?, id, email FROM vendors WHERE id = ?');
 $recipient->execute([$rfqId, (int) find_vendor('BGT-V0001')['id']]);
 $recipient->execute([$rfqId, (int) find_vendor('BGT-BAD')['id']]);
+$firstRecipientId = (int) $pdo->lastInsertId() - 1;
+$secondRecipientId = $firstRecipientId + 1;
+
+$pdo->exec("INSERT INTO rfqs (title, category, body) VALUES ('Valve quote', 'Marine Equipment', 'Need 4 valves')");
+$secondRfqId = (int) $pdo->lastInsertId();
+$recipient->execute([$secondRfqId, (int) find_vendor('BGT-V0001')['id']]);
+$secondRfqRecipientId = (int) $pdo->lastInsertId();
+
+$selectedTally = rfq_send_selected([$firstRecipientId, $secondRfqRecipientId, $firstRecipientId]);
+check(
+    'RFQ queue sends only selected rows across multiple RFQs',
+    $selectedTally['sent'] === 2 && $selectedTally['failed'] === 0 && $selectedTally['skipped'] === 0,
+    json_encode($selectedTally)
+);
+$skippedTally = rfq_send_selected([$firstRecipientId]);
+check('RFQ queue skips rows that are no longer pending', $skippedTally['sent'] === 0 && $skippedTally['skipped'] === 1, json_encode($skippedTally));
+
+$snapshotStmt = $pdo->prepare('SELECT sent_subject, sent_body_html, sent_to FROM rfq_vendors WHERE id = ?');
+$snapshotStmt->execute([$firstRecipientId]);
+$sentSnapshot = $snapshotStmt->fetch() ?: [];
+check(
+    'RFQ delivery keeps an exact email snapshot for viewing',
+    str_contains((string) ($sentSnapshot['sent_subject'] ?? ''), 'Request for Quote: Hose quote')
+        && str_contains((string) ($sentSnapshot['sent_body_html'] ?? ''), 'Need 10 hoses')
+        && filter_var((string) ($sentSnapshot['sent_to'] ?? ''), FILTER_VALIDATE_EMAIL) !== false
+);
+
 $tally = rfq_send_all($rfqId);
-check('RFQ sends one email per vendor', $tally['sent'] === 2 && $tally['failed'] === 0, json_encode($tally));
+check('RFQ send-all handles the remaining waiting vendor', $tally['sent'] === 1 && $tally['failed'] === 0, json_encode($tally));
 $rfqStats = rfq_stats($rfqId);
 check('RFQ stats count what was sent', $rfqStats['sent'] === 2 && $rfqStats['pending'] === 0, json_encode($rfqStats));
 $rfqMails = 0;

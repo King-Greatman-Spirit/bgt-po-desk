@@ -718,22 +718,81 @@ function rfq_send(int $recipientId): array
     $result = send_mail(
         (string) $row['email'],
         (string) $row['v_name'],
-        'Request for Quote: ' . $row['title'],
-        rfq_email_html($row, ['name' => $row['v_name']])
+        $subject = 'Request for Quote: ' . $row['title'],
+        $bodyHtml = rfq_email_html($row, ['name' => $row['v_name']])
     );
 
-    return rfq_record($row, $result['ok'] ? 'sent' : 'failed', $result['detail']);
+    return rfq_record(
+        $row,
+        $result['ok'] ? 'sent' : 'failed',
+        $result['detail'],
+        $subject,
+        $bodyHtml
+    );
 }
 
-function rfq_record(array $row, string $status, string $detail): array
+function rfq_record(
+    array $row,
+    string $status,
+    string $detail,
+    ?string $subject = null,
+    ?string $bodyHtml = null
+): array
 {
-    getDB()->prepare(
-        'UPDATE rfq_vendors
-            SET status = ?, last_error = ?, attempts = attempts + 1, sent_at = ?
-          WHERE id = ?'
-    )->execute([$status, $detail, $status === 'sent' ? date('Y-m-d H:i:s') : $row['sent_at'], $row['id']]);
+    $pdo = getDB();
+    if ($status === 'sent') {
+        $pdo->prepare(
+            'UPDATE rfq_vendors
+                SET status = ?, last_error = ?, attempts = attempts + 1, sent_at = ?,
+                    sent_subject = ?, sent_body_html = ?, sent_to = ?,
+                    sent_vendor_name = ?, sent_from_name = ?
+              WHERE id = ?'
+        )->execute([
+            $status,
+            $detail,
+            date('Y-m-d H:i:s'),
+            $subject ?? '',
+            $bodyHtml ?? '',
+            (string) ($row['email'] ?? ''),
+            (string) ($row['v_name'] ?? $row['sent_vendor_name'] ?? 'Vendor'),
+            trim((string) setting('mail_from_name', '')) ?: 'BGT Procurement',
+            $row['id'],
+        ]);
+    } else {
+        $pdo->prepare(
+            'UPDATE rfq_vendors
+                SET status = ?, last_error = ?, attempts = attempts + 1, sent_at = ?
+              WHERE id = ?'
+        )->execute([$status, $detail, $row['sent_at'], $row['id']]);
+    }
 
     return ['ok' => $status === 'sent', 'detail' => $detail];
+}
+
+/** Send only the selected waiting vendor deliveries, across any RFQs. */
+function rfq_send_selected(array $recipientIds): array
+{
+    $ids = array_values(array_unique(array_filter(
+        array_map('intval', $recipientIds),
+        static fn(int $id): bool => $id > 0
+    )));
+    if (!$ids) {
+        return ['sent' => 0, 'failed' => 0, 'skipped' => 0];
+    }
+
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = getDB()->prepare(
+        "SELECT id FROM rfq_vendors WHERE status = 'pending' AND id IN ({$placeholders}) ORDER BY id"
+    );
+    $stmt->execute($ids);
+    $pendingIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+
+    $tally = ['sent' => 0, 'failed' => 0, 'skipped' => count($ids) - count($pendingIds)];
+    foreach ($pendingIds as $id) {
+        $result = rfq_send($id);
+        $tally[$result['ok'] ? 'sent' : 'failed']++;
+    }
+    return $tally;
 }
 
 /** Send every waiting recipient of one RFQ. Returns [sent, failed]. */
@@ -741,14 +800,7 @@ function rfq_send_all(int $rfqId): array
 {
     $stmt = getDB()->prepare("SELECT id FROM rfq_vendors WHERE rfq_id = ? AND status = 'pending'");
     $stmt->execute([$rfqId]);
-
-    $tally = ['sent' => 0, 'failed' => 0];
-    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $id) {
-        $result = rfq_send((int) $id);
-        $tally[$result['ok'] ? 'sent' : 'failed']++;
-    }
-
-    return $tally;
+    return rfq_send_selected(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
 }
 
 function rfq_stats(int $rfqId): array

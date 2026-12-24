@@ -46,16 +46,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $savePreset->execute(['category', $category]);
             }
 
-            /* Vendors of the chosen category are added up front; you can
-               still remove or add more before sending. */
-            if ($category !== '') {
-                $insert = $pdo->prepare(
-                    'INSERT OR IGNORE INTO rfq_vendors (rfq_id, vendor_id, email) VALUES (?, ?, ?)'
-                );
-                foreach ($pdo->query('SELECT id, email, category FROM vendors WHERE is_active = 1 ORDER BY name') as $v) {
-                    if (in_array($category, category_list($v['category']), true)) {
-                        $insert->execute([$rfqId, $v['id'], $v['email']]);
-                    }
+            /* Add all active vendors, or the matching category, up front. */
+            $insert = $pdo->prepare(
+                'INSERT OR IGNORE INTO rfq_vendors (rfq_id, vendor_id, email) VALUES (?, ?, ?)'
+            );
+            foreach ($pdo->query('SELECT id, email, category FROM vendors WHERE is_active = 1 ORDER BY name') as $v) {
+                $vendorCategories = category_list($v['category']);
+                if (!$vendorCategories) {
+                    $vendorCategories = ['Uncategorised'];
+                }
+                if ($category === '' || in_array($category, $vendorCategories, true)) {
+                    $insert->execute([$rfqId, $v['id'], $v['email']]);
                 }
             }
 
@@ -82,6 +83,10 @@ ksort($categoryCounts);
 
 page_start('RFQs', 'rfq', 'rfq');
 ?>
+
+<div class="row end mb">
+    <a class="btn btn-primary" href="rfq-queue.php">📤 Open sending queue</a>
+</div>
 
 <div class="grid-2">
     <div class="card">

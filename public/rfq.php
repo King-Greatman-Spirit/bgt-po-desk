@@ -30,6 +30,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    if ($action === 'add_vendors') {
+        $vendorIds = array_values(array_unique(array_filter(
+            array_map('intval', (array) ($_POST['vendor_ids'] ?? [])),
+            static fn(int $id): bool => $id > 0
+        )));
+        $insert = $pdo->prepare(
+            'INSERT OR IGNORE INTO rfq_vendors (rfq_id, vendor_id, email) VALUES (?, ?, ?)'
+        );
+        $added = 0;
+        foreach ($vendorIds as $vendorId) {
+            $vendor = find_vendor_by_id($vendorId);
+            if (!$vendor) {
+                continue;
+            }
+            $insert->execute([$rfqId, $vendorId, $vendor['email']]);
+            $added += $insert->rowCount();
+        }
+        flash('success', $added ? "{$added} vendor(s) added to the RFQ." : 'No new vendors were added.');
+    }
+
     if ($action === 'remove') {
         $pdo->prepare('DELETE FROM rfq_vendors WHERE id = ? AND rfq_id = ?')
             ->execute([(int) ($_POST['recipient_id'] ?? 0), $rfqId]);
@@ -39,6 +59,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'send_one') {
         $result = rfq_send((int) ($_POST['recipient_id'] ?? 0));
         flash($result['ok'] ? 'success' : 'error', 'Send: ' . $result['detail']);
+    }
+
+    if ($action === 'send_selected') {
+        $tally = rfq_send_selected((array) ($_POST['recipient_ids'] ?? []));
+        flash(
+            $tally['failed'] ? 'warn' : 'success',
+            "Selected run: {$tally['sent']} sent, {$tally['failed']} failed, {$tally['skipped']} skipped."
+        );
     }
 
     if ($action === 'send_all') {
@@ -70,7 +98,8 @@ $stats = rfq_stats($rfqId);
 
 $stmt = $pdo->prepare(
     'SELECT id, code, name, email FROM vendors
-      WHERE id NOT IN (SELECT vendor_id FROM rfq_vendors WHERE rfq_id = ?)
+      WHERE is_active = 1
+        AND id NOT IN (SELECT vendor_id FROM rfq_vendors WHERE rfq_id = ?)
    ORDER BY name'
 );
 $stmt->execute([$rfqId]);
@@ -145,8 +174,17 @@ page_start('RFQ · ' . $rfq['title'], 'rfq', 'rfq');
 
 <div class="card">
     <div class="card-head">
-        <h2>Vendors (<?= count($recipients) ?>)</h2>
+        <h2>Vendor deliveries (<?= count($recipients) ?>)</h2>
         <span class="spacer"></span>
+        <?php if ($stats['pending'] > 0): ?>
+            <form id="rfq-selected-form" method="post">
+                <?= csrf_field() ?>
+                <input type="hidden" name="rfq_id" value="<?= $rfqId ?>">
+                <input type="hidden" name="action" value="send_selected">
+            </form>
+            <button class="btn btn-sm" type="submit" form="rfq-selected-form"
+                    data-confirm="Send only the checked vendor email(s)?">Send selected</button>
+        <?php endif; ?>
         <?php if ($stats['pending'] > 0): ?>
             <form method="post">
                 <?= csrf_field() ?>
@@ -161,12 +199,19 @@ page_start('RFQ · ' . $rfq['title'], 'rfq', 'rfq');
     <?php if (!$recipients): ?>
         <div class="empty"><strong>No vendors yet</strong>Add some below.</div>
     <?php else: ?>
+        <p class="muted small">One row is one vendor email. Tick only the pending rows you want to send.</p>
         <div class="table-scroll">
             <table>
-                <thead><tr><th>Vendor</th><th>Email</th><th>Status</th><th class="right">Tries</th><th>Last activity</th><th class="right"></th></tr></thead>
+                <thead><tr><th></th><th>Vendor</th><th>Email</th><th>Status</th><th class="right">Tries</th><th>Last activity</th><th class="right"></th></tr></thead>
                 <tbody>
                 <?php foreach ($recipients as $r): ?>
                     <tr>
+                        <td>
+                            <?php if ($r['status'] === 'pending'): ?>
+                                <input type="checkbox" name="recipient_ids[]" value="<?= (int) $r['id'] ?>"
+                                       form="rfq-selected-form" aria-label="Select <?= h($r['v_name']) ?>">
+                            <?php endif; ?>
+                        </td>
                         <td>
                             <a href="vendor.php?id=<?= (int) $r['vendor_id'] ?>"><?= h($r['v_name']) ?></a>
                             <div class="small muted mono"><?= h($r['v_code']) ?></div>
@@ -181,6 +226,9 @@ page_start('RFQ · ' . $rfq['title'], 'rfq', 'rfq');
                         <td class="right"><?= (int) $r['attempts'] ?></td>
                         <td class="small muted nowrap"><?= h(fmt_dt($r['sent_at'] ?: $r['created_at'])) ?></td>
                         <td class="right nowrap">
+                            <?php if ($r['status'] === 'sent'): ?>
+                                <a class="btn btn-sm" href="rfq-email.php?recipient_id=<?= (int) $r['id'] ?>">View email</a>
+                            <?php endif; ?>
                             <form method="post" style="display:inline">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="rfq_id" value="<?= $rfqId ?>">
@@ -204,16 +252,18 @@ page_start('RFQ · ' . $rfq['title'], 'rfq', 'rfq');
     <?php endif; ?>
 
     <?php if ($available): ?>
-        <form method="post" class="row mt">
+        <form method="post" class="stack mt">
             <?= csrf_field() ?>
             <input type="hidden" name="rfq_id" value="<?= $rfqId ?>">
-            <input type="hidden" name="action" value="add_vendor">
-            <select name="vendor_id" style="max-width:420px">
+            <input type="hidden" name="action" value="add_vendors">
+            <label for="vendor_ids"><strong>Add one or more vendors</strong></label>
+            <select id="vendor_ids" name="vendor_ids[]" multiple size="6" style="max-width:620px">
                 <?php foreach ($available as $v): ?>
                     <option value="<?= (int) $v['id'] ?>"><?= h($v['name']) ?> (<?= h($v['code']) ?>)</option>
                 <?php endforeach; ?>
             </select>
-            <button class="btn btn-sm" type="submit">Add vendor</button>
+            <span class="hint">Hold Ctrl (Windows) or Command (Mac) to select several vendors.</span>
+            <button class="btn btn-sm" type="submit">Add selected vendors</button>
         </form>
     <?php endif; ?>
 </div>
