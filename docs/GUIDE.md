@@ -79,6 +79,18 @@ The single source of truth for who receives what.
 
 Deactivating a vendor does **not** change POs already sent. Their log stays intact.
 
+### 6. RFQ response & price analysis
+
+**RFQs → Reply inbox → quote review → Price analysis → sign-off.**
+
+- **RFQs** — create a request, choose vendors, preview and send from the queue. Each RFQ shows replied / awaiting counts and draft vs confirmed quotes.
+- **Reply inbox** — press **Check mailbox** (demo drop folder or IMAP), upload a `.eml`, or paste a reply manually. Replies are matched by `In-Reply-To`, sender, subject reference, or assigned by hand. Attachments are stored and read.
+- **Quote review** — extraction drafts a quote; check confidence and notes, fix fields and line items, set the manual 1–5 financial rating, then **Save & confirm quote**. Drafts stay out of final scoring until confirmed.
+- **Price analysis** — response counts, weighted vendor scores, lowest-price and best-score highlights, line-item matrix, mixed-currency warnings, activity log, **Print / PDF** and **Export Excel**.
+- **Sign-off** — recommending officer signs with their full name; a different person approves or declines. Approval is a decision record only — no award or PO is automatic.
+
+Demo: after `php seed.php`, open **Reply inbox → Check mailbox** to capture Delta Marine's waiting `.eml` as a draft quote, then review it on **Price analysis** for RFQ #1.
+
 ---
 
 ## The six-minute demo
@@ -168,11 +180,13 @@ Use **Settings** in the sidebar:
 | Section | What you can change |
 |---|---|
 | Email delivery | Demo (outbox) or live SMTP, sender address, server details, send a test email |
+| Mailbox capture | Manual, demo drop folder, or IMAP (Gmail / Outlook presets, custom host/port/security, folder, mark seen, save & test connection) |
+| Price analysis & sign-off | Scoring weights (price, delivery, response, payment, financial), default currency, company name, footer note, default recommender/approver names and titles |
 | Document reading | pdftotext, Tesseract / pdftoppm for OCR, OCR page limit, PO and vendor patterns (with a try-it box) |
 | Account | Your password |
-| Login page | Whether the demo credentials are shown |
+| Login page | Whether the demo credentials are shown, plus current system status (mail, capture, PDF/OCR, SQLite/MySQL database) |
 
-The underlying values live in the `settings` table inside `storage/bgt.sqlite`. The two regex patterns are the tuning knobs for real documents: paste a redacted PO's text into the try-it box and adjust until it finds the right PO number and vendor code.
+The underlying values live in the `settings` table (SQLite at `storage/bgt.sqlite`, or the configured MySQL database). The two regex patterns are the tuning knobs for real documents: paste a redacted PO's text into the try-it box and adjust until it finds the right PO number and vendor code.
 
 ---
 
@@ -182,7 +196,7 @@ The underlying values live in the `settings` table inside `storage/bgt.sqlite`. 
 php seed.php
 ```
 
-Wipes the database, the PDFs and the outbox, and rebuilds the 75-PO demo batch. Takes about a second.
+Wipes the configured database, the PDFs, the outbox, captured replies/attachments and the demo inbox, then rebuilds the 75-PO demo batch and the demo RFQ with replies/quotes. Takes about a second. **Never run it against a production MySQL database.**
 
 ---
 

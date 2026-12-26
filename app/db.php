@@ -2,9 +2,28 @@
 declare(strict_types=1);
 
 /**
- * Database — SQLite, single file, zero setup.
- * Portable: copy the folder and the data travels with it.
+ * Database layer.
+ *
+ * SQLite is the zero-setup default (single file, travels with the folder).
+ * MySQL is supported through environment variables for a shared server:
+ *
+ *   BGT_DB_DRIVER=mysql
+ *   BGT_DB_HOST=127.0.0.1   BGT_DB_PORT=3306   BGT_DB_NAME=bgt
+ *   BGT_DB_USER=bgt         BGT_DB_PASS=secret
+ *
+ * Every query in the app uses plain PDO + portable SQL helpers below.
  */
+
+function db_driver(): string
+{
+    $driver = strtolower(trim((string) (getenv('BGT_DB_DRIVER') ?: 'sqlite')));
+    return $driver === 'mysql' ? 'mysql' : 'sqlite';
+}
+
+function db_is_mysql(): bool
+{
+    return db_driver() === 'mysql';
+}
 
 function getDB(): PDO
 {
@@ -26,12 +45,30 @@ function closeDB(): void
 
 function db_connect(): PDO
 {
-    $file = getenv('BGT_DB_PATH') ?: BGT_STORAGE . '/bgt.sqlite';
-    $pdo = new PDO('sqlite:' . $file);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
-    $pdo->exec('PRAGMA journal_mode = WAL');
-    $pdo->exec('PRAGMA foreign_keys = ON');
+    if (db_is_mysql()) {
+        $host = getenv('BGT_DB_HOST') ?: '127.0.0.1';
+        $port = getenv('BGT_DB_PORT') ?: '3306';
+        $name = getenv('BGT_DB_NAME') ?: 'bgt';
+        $user = getenv('BGT_DB_USER') ?: 'root';
+        $pass = getenv('BGT_DB_PASS');
+        $dsn = getenv('BGT_DB_DSN');
+        if (!$dsn) {
+            $dsn = "mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4";
+        }
+
+        $pdo = new PDO($dsn, $user, $pass === false ? '' : $pass, [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES   => false,
+        ]);
+    } else {
+        $file = getenv('BGT_DB_PATH') ?: BGT_STORAGE . '/bgt.sqlite';
+        $pdo = new PDO('sqlite:' . $file);
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $pdo->exec('PRAGMA journal_mode = WAL');
+        $pdo->exec('PRAGMA foreign_keys = ON');
+    }
 
     install_schema($pdo);
     install_defaults($pdo);
@@ -39,122 +76,358 @@ function db_connect(): PDO
     return $pdo;
 }
 
-function install_schema(PDO $pdo): void
+function db_description(): string
 {
-    $pdo->exec(<<<'SQL'
-        CREATE TABLE IF NOT EXISTS users (
-            id            INTEGER PRIMARY KEY AUTOINCREMENT,
-            name          TEXT NOT NULL,
-            email         TEXT NOT NULL UNIQUE,
-            password_hash TEXT NOT NULL,
-            created_at    TEXT NOT NULL DEFAULT (datetime('now'))
-        );
+    if (db_is_mysql()) {
+        $host = getenv('BGT_DB_HOST') ?: '127.0.0.1';
+        $name = getenv('BGT_DB_NAME') ?: 'bgt';
+        return 'MySQL — ' . $name . ' @ ' . $host;
+    }
+    $file = getenv('BGT_DB_PATH') ?: BGT_STORAGE . '/bgt.sqlite';
+    if (str_starts_with($file, BGT_ROOT)) {
+        $file = ltrim(substr($file, strlen(BGT_ROOT)), '/\\');
+    }
+    return 'SQLite — ' . $file;
+}
 
-        CREATE TABLE IF NOT EXISTS vendors (
-            id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            code       TEXT NOT NULL UNIQUE,
-            name       TEXT NOT NULL,
-            email      TEXT NOT NULL,
-            category   TEXT,
-            is_active  INTEGER NOT NULL DEFAULT 1,
-            created_at TEXT NOT NULL DEFAULT (datetime('now'))
-        );
-
-        CREATE TABLE IF NOT EXISTS batches (
-            id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            label      TEXT NOT NULL,
-            note       TEXT,
-            created_by INTEGER,
-            created_at TEXT NOT NULL DEFAULT (datetime('now'))
-        );
-
-        CREATE TABLE IF NOT EXISTS pos (
-            id              INTEGER PRIMARY KEY AUTOINCREMENT,
-            batch_id        INTEGER NOT NULL REFERENCES batches(id),
-            po_no           TEXT,
-            vendor_id       INTEGER REFERENCES vendors(id),
-            vendor_code_raw TEXT,
-            file_name       TEXT NOT NULL,
-            file_path       TEXT NOT NULL,
-            status          TEXT NOT NULL DEFAULT 'pending',
-            attempts        INTEGER NOT NULL DEFAULT 0,
-            last_error      TEXT,
-            sent_at         TEXT,
-            created_at      TEXT NOT NULL DEFAULT (datetime('now'))
-        );
-
-        CREATE INDEX IF NOT EXISTS ix_pos_batch  ON pos(batch_id);
-        CREATE INDEX IF NOT EXISTS ix_pos_status ON pos(status);
-
-        CREATE TABLE IF NOT EXISTS deliveries (
-            id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            po_id      INTEGER NOT NULL REFERENCES pos(id),
-            vendor_id  INTEGER,
-            email      TEXT,
-            status     TEXT NOT NULL,
-            detail     TEXT,
-            created_at TEXT NOT NULL DEFAULT (datetime('now'))
-        );
-
-        CREATE INDEX IF NOT EXISTS ix_deliveries_po ON deliveries(po_id);
-
-        CREATE TABLE IF NOT EXISTS rfqs (
-            id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            title      TEXT NOT NULL,
-            category   TEXT,
-            body       TEXT,
-            due_date   TEXT,
-            created_by INTEGER,
-            created_at TEXT NOT NULL DEFAULT (datetime('now'))
-        );
-
-        CREATE TABLE IF NOT EXISTS rfq_vendors (
-            id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            rfq_id     INTEGER NOT NULL REFERENCES rfqs(id),
-            vendor_id  INTEGER NOT NULL REFERENCES vendors(id),
-            status     TEXT NOT NULL DEFAULT 'pending',
-            email      TEXT,
-            attempts   INTEGER NOT NULL DEFAULT 0,
-            last_error TEXT,
-            sent_at    TEXT,
-            created_at TEXT NOT NULL DEFAULT (datetime('now')),
-            UNIQUE (rfq_id, vendor_id)
-        );
-
-        CREATE INDEX IF NOT EXISTS ix_rfq_vendors_rfq ON rfq_vendors(rfq_id);
-
-        CREATE TABLE IF NOT EXISTS rfq_presets (
-            id         INTEGER PRIMARY KEY AUTOINCREMENT,
-            kind       TEXT NOT NULL CHECK (kind IN ('title', 'category')),
-            value      TEXT NOT NULL COLLATE NOCASE,
-            created_at TEXT NOT NULL DEFAULT (datetime('now')),
-            UNIQUE (kind, value)
-        );
-
-        CREATE TABLE IF NOT EXISTS settings (
-            key   TEXT PRIMARY KEY,
-            value TEXT
-        );
-    SQL);
-
-    /* Older databases get new columns added in place. */
-    $columns = array_column($pdo->query('PRAGMA table_info(vendors)')->fetchAll(), 'name');
-    if (!in_array('category', $columns, true)) {
-        $pdo->exec('ALTER TABLE vendors ADD COLUMN category TEXT');
+/**
+ * Drop every table and reconnect with a clean schema. Used by seed.php and
+ * by the optional MySQL test run. Never call this from a web request.
+ */
+function db_reset_database(bool $reconnect = true): void
+{
+    if (db_is_mysql()) {
+        $pdo = getDB();
+        $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+        foreach ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $table) {
+            $safe = str_replace('`', '``', (string) $table);
+            $pdo->exec("DROP TABLE IF EXISTS `{$safe}`");
+        }
+        $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+        closeDB();
+        if ($reconnect) {
+            getDB();
+        }
+        return;
     }
 
-    $rfqVendorColumns = array_column($pdo->query('PRAGMA table_info(rfq_vendors)')->fetchAll(), 'name');
-    foreach ([
-        'sent_subject' => 'TEXT',
-        'sent_body_html' => 'TEXT',
-        'sent_to' => 'TEXT',
-        'sent_vendor_name' => 'TEXT',
-        'sent_from_name' => 'TEXT',
-    ] as $column => $type) {
-        if (!in_array($column, $rfqVendorColumns, true)) {
-            $pdo->exec("ALTER TABLE rfq_vendors ADD COLUMN {$column} {$type}");
+    $db = getenv('BGT_DB_PATH') ?: BGT_STORAGE . '/bgt.sqlite';
+    closeDB();
+    foreach ([$db, $db . '-wal', $db . '-shm'] as $file) {
+        if (is_file($file)) {
+            unlink($file);
         }
     }
+    if ($reconnect) {
+        getDB();
+    }
+}
+
+function db_table_columns(PDO $pdo, string $table): array
+{
+    if (db_is_mysql()) {
+        $rows = $pdo->query("SHOW COLUMNS FROM `{$table}`")->fetchAll();
+        return array_map(static fn(array $row): string => (string) ($row['Field'] ?? ''), $rows);
+    }
+
+    return array_column($pdo->query("PRAGMA table_info({$table})")->fetchAll(), 'name');
+}
+
+function db_add_column(PDO $pdo, string $table, string $column, string $mysqlType, string $sqliteType = 'TEXT'): void
+{
+    if (in_array($column, db_table_columns($pdo, $table), true)) {
+        return;
+    }
+    $type = db_is_mysql() ? $mysqlType : $sqliteType;
+    $pdo->exec("ALTER TABLE `{$table}` ADD COLUMN `{$column}` {$type}");
+}
+
+function db_create_index(PDO $pdo, string $table, string $name, string $columns): void
+{
+    if (db_is_mysql()) {
+        $stmt = $pdo->prepare(
+            'SELECT COUNT(*) FROM information_schema.statistics
+              WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?'
+        );
+        $stmt->execute([$table, $name]);
+        if ((int) $stmt->fetchColumn() > 0) {
+            return;
+        }
+        $pdo->exec("CREATE INDEX `{$name}` ON `{$table}` ({$columns})");
+        return;
+    }
+
+    $pdo->exec("CREATE INDEX IF NOT EXISTS {$name} ON {$table} ({$columns})");
+}
+
+/**
+ * INSERT that silently skips a duplicate key on both engines.
+ * Returns true when a row was written.
+ */
+function db_insert_ignore(string $table, array $data): bool
+{
+    $columns = array_keys($data);
+    $sql = (db_is_mysql() ? 'INSERT IGNORE INTO ' : 'INSERT OR IGNORE INTO ') . $table
+        . ' (' . implode(', ', array_map(static fn(string $c): string => "`{$c}`", $columns)) . ')'
+        . ' VALUES (' . implode(', ', array_fill(0, count($columns), '?')) . ')';
+    $stmt = getDB()->prepare($sql);
+    $stmt->execute(array_values($data));
+    return $stmt->rowCount() > 0;
+}
+
+function install_schema(PDO $pdo): void
+{
+    $mysql = db_is_mysql();
+    $pk = $mysql ? 'INT NOT NULL AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+    $int = $mysql ? 'INT' : 'INTEGER';
+    $ts = $mysql ? 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP' : 'TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP';
+    $dt = $mysql ? 'DATETIME' : 'TEXT';
+    $long = $mysql ? 'LONGTEXT' : 'TEXT';
+    $v100 = $mysql ? 'VARCHAR(100)' : 'TEXT';
+    $v191 = $mysql ? 'VARCHAR(191)' : 'TEXT';
+    $v255 = $mysql ? 'VARCHAR(255)' : 'TEXT';
+    $money = $mysql ? 'DECIMAL(18,2)' : 'NUMERIC';
+    $qty = $mysql ? 'DECIMAL(14,2)' : 'NUMERIC';
+    $rate = $mysql ? 'DECIMAL(6,2)' : 'NUMERIC';
+    $ci = $mysql ? '' : ' COLLATE NOCASE';
+    $engine = $mysql ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
+
+    $tables = [];
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS users (
+        id            {$pk},
+        name          {$v255} NOT NULL,
+        email         {$v191} NOT NULL UNIQUE,
+        password_hash {$v255} NOT NULL,
+        created_at    {$ts}
+    ){$engine}";
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS vendors (
+        id         {$pk},
+        code       {$v100} NOT NULL UNIQUE,
+        name       {$v255} NOT NULL,
+        email      {$v255} NOT NULL,
+        category   {$long},
+        is_active  {$int} NOT NULL DEFAULT 1,
+        created_at {$ts}
+    ){$engine}";
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS batches (
+        id         {$pk},
+        label      {$v255} NOT NULL,
+        note       {$long},
+        created_by {$int},
+        created_at {$ts}
+    ){$engine}";
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS pos (
+        id              {$pk},
+        batch_id        {$int} NOT NULL REFERENCES batches(id),
+        po_no           {$v100},
+        vendor_id       {$int} REFERENCES vendors(id),
+        vendor_code_raw {$v100},
+        file_name       {$v255} NOT NULL,
+        file_path       {$v255} NOT NULL,
+        status          {$v100} NOT NULL DEFAULT 'pending',
+        attempts        {$int} NOT NULL DEFAULT 0,
+        last_error      {$long},
+        sent_at         {$dt},
+        created_at      {$ts}
+    ){$engine}";
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS deliveries (
+        id         {$pk},
+        po_id      {$int} NOT NULL REFERENCES pos(id),
+        vendor_id  {$int},
+        email      {$v255},
+        status     {$v100} NOT NULL,
+        detail     {$long},
+        created_at {$ts}
+    ){$engine}";
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS rfqs (
+        id         {$pk},
+        title      {$v255} NOT NULL,
+        category   {$v255},
+        body       {$long},
+        due_date   {$v100},
+        created_by {$int},
+        created_at {$ts}
+    ){$engine}";
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS rfq_vendors (
+        id              {$pk},
+        rfq_id          {$int} NOT NULL REFERENCES rfqs(id),
+        vendor_id       {$int} NOT NULL REFERENCES vendors(id),
+        status          {$v100} NOT NULL DEFAULT 'pending',
+        email           {$v255},
+        attempts        {$int} NOT NULL DEFAULT 0,
+        last_error      {$long},
+        sent_at         {$dt},
+        created_at      {$ts},
+        sent_subject    {$v255},
+        sent_body_html  {$long},
+        sent_to         {$v255},
+        sent_vendor_name {$v255},
+        sent_from_name  {$v255},
+        sent_message_id {$v255},
+        UNIQUE (rfq_id, vendor_id)
+    ){$engine}";
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS rfq_presets (
+        id         {$pk},
+        kind       {$v100} NOT NULL CHECK (kind IN ('title', 'category')),
+        value      {$v191} NOT NULL{$ci},
+        created_at {$ts},
+        UNIQUE (kind, value)
+    ){$engine}";
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS settings (
+        `key` {$v191} PRIMARY KEY,
+        value {$long}
+    ){$engine}";
+
+    /* ---- Replies, attachments, quotes, scoring, sign-off ---- */
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS rfq_replies (
+        id            {$pk},
+        rfq_id        {$int} NULL REFERENCES rfqs(id) ON DELETE SET NULL,
+        vendor_id     {$int} NULL REFERENCES vendors(id) ON DELETE SET NULL,
+        rfq_vendor_id {$int} NULL REFERENCES rfq_vendors(id) ON DELETE SET NULL,
+        message_id    {$v191} NOT NULL UNIQUE,
+        in_reply_to   {$v255},
+        from_email    {$v255},
+        from_name     {$v255},
+        subject       {$v255},
+        body_text     {$long},
+        received_at   {$dt},
+        captured_at   {$ts},
+        source        {$v100} NOT NULL DEFAULT 'manual',
+        matched_by    {$v100},
+        match_note    {$long},
+        created_by    {$int}
+    ){$engine}";
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS rfq_attachments (
+        id             {$pk},
+        reply_id       {$int} NOT NULL REFERENCES rfq_replies(id) ON DELETE CASCADE,
+        rfq_id         {$int} NULL REFERENCES rfqs(id) ON DELETE SET NULL,
+        file_name      {$v255} NOT NULL,
+        stored_path    {$v255} NOT NULL,
+        mime           {$v100},
+        size           {$int} NOT NULL DEFAULT 0,
+        sha256         {$v100},
+        extracted_text {$long},
+        text_source    {$v100},
+        created_at     {$ts}
+    ){$engine}";
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS rfq_quotes (
+        id                   {$pk},
+        rfq_id               {$int} NOT NULL REFERENCES rfqs(id) ON DELETE CASCADE,
+        vendor_id            {$int} NOT NULL REFERENCES vendors(id) ON DELETE CASCADE,
+        reply_id             {$int} NULL REFERENCES rfq_replies(id) ON DELETE SET NULL,
+        status               {$v100} NOT NULL DEFAULT 'draft',
+        currency             {$v100} NOT NULL DEFAULT 'NGN',
+        quote_ref            {$v100},
+        subtotal             {$money},
+        tax_amount           {$money},
+        tax_rate             {$rate},
+        total                {$money},
+        delivery_days        {$int},
+        delivery_text        {$v255},
+        payment_days         {$int},
+        payment_terms        {$v255},
+        validity_days        {$int},
+        validity_text        {$v255},
+        financial_rating     {$int},
+        financial_notes      {$long},
+        notes                {$long},
+        source               {$v100} NOT NULL DEFAULT 'manual',
+        extraction_confidence {$int} NOT NULL DEFAULT 0,
+        extraction_notes     {$long},
+        confirmed_by         {$int},
+        confirmed_at         {$dt},
+        created_at           {$ts},
+        updated_at           {$dt},
+        UNIQUE (rfq_id, vendor_id)
+    ){$engine}";
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS rfq_quote_items (
+        id          {$pk},
+        quote_id    {$int} NOT NULL REFERENCES rfq_quotes(id) ON DELETE CASCADE,
+        position    {$int} NOT NULL DEFAULT 0,
+        description {$v255} NOT NULL,
+        qty         {$qty},
+        unit        {$v100},
+        unit_price  {$money},
+        amount      {$money},
+        created_at  {$ts}
+    ){$engine}";
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS rfq_decisions (
+        id                      {$pk},
+        rfq_id                  {$int} NOT NULL UNIQUE REFERENCES rfqs(id) ON DELETE CASCADE,
+        status                  {$v100} NOT NULL DEFAULT 'recommended',
+        recommended_vendor_id   {$int} NULL REFERENCES vendors(id) ON DELETE SET NULL,
+        recommended_quote_id    {$int} NULL REFERENCES rfq_quotes(id) ON DELETE SET NULL,
+        recommendation_note     {$long},
+        recommended_by_name     {$v255},
+        recommended_by_title    {$v255},
+        recommended_by_user_id  {$int},
+        recommended_at         {$dt},
+        recommendation_signature {$v255},
+        approver_name           {$v255},
+        approver_title          {$v255},
+        approver_user_id        {$int},
+        approved_at             {$dt},
+        approval_decision       {$v100},
+        approval_note           {$long},
+        approval_signature      {$v255},
+        updated_at              {$dt}
+    ){$engine}";
+
+    $tables[] = "CREATE TABLE IF NOT EXISTS rfq_activity_log (
+        id         {$pk},
+        rfq_id     {$int} NULL REFERENCES rfqs(id) ON DELETE CASCADE,
+        user_id    {$int} NULL,
+        action     {$v100} NOT NULL,
+        detail     {$long},
+        created_at {$ts}
+    ){$engine}";
+
+    foreach ($tables as $sql) {
+        $pdo->exec($sql);
+    }
+
+    /* Indexes are created separately so both engines stay happy. */
+    $indexes = [
+        ['pos', 'ix_pos_batch', 'batch_id'],
+        ['pos', 'ix_pos_status', 'status'],
+        ['deliveries', 'ix_deliveries_po', 'po_id'],
+        ['rfq_vendors', 'ix_rfq_vendors_rfq', 'rfq_id'],
+        ['rfq_replies', 'ix_rfq_replies_rfq', 'rfq_id'],
+        ['rfq_replies', 'ix_rfq_replies_vendor', 'vendor_id'],
+        ['rfq_replies', 'ix_rfq_replies_rv', 'rfq_vendor_id'],
+        ['rfq_attachments', 'ix_rfq_attachments_reply', 'reply_id'],
+        ['rfq_attachments', 'ix_rfq_attachments_rfq', 'rfq_id'],
+        ['rfq_quotes', 'ix_rfq_quotes_rfq', 'rfq_id'],
+        ['rfq_quotes', 'ix_rfq_quotes_vendor', 'vendor_id'],
+        ['rfq_quote_items', 'ix_rfq_quote_items_quote', 'quote_id'],
+        ['rfq_activity_log', 'ix_rfq_activity_rfq', 'rfq_id'],
+    ];
+    foreach ($indexes as [$table, $name, $columns]) {
+        db_create_index($pdo, $table, $name, $columns);
+    }
+
+    /* Older databases get new columns added in place. */
+    db_add_column($pdo, 'vendors', 'category', $long, 'TEXT');
+    db_add_column($pdo, 'rfq_vendors', 'sent_subject', $v255, 'TEXT');
+    db_add_column($pdo, 'rfq_vendors', 'sent_body_html', $long, 'TEXT');
+    db_add_column($pdo, 'rfq_vendors', 'sent_to', $v255, 'TEXT');
+    db_add_column($pdo, 'rfq_vendors', 'sent_vendor_name', $v255, 'TEXT');
+    db_add_column($pdo, 'rfq_vendors', 'sent_from_name', $v255, 'TEXT');
+    db_add_column($pdo, 'rfq_vendors', 'sent_message_id', $v255, 'TEXT');
 }
 
 function install_defaults(PDO $pdo): void
@@ -177,9 +450,40 @@ function install_defaults(PDO $pdo): void
         'demo_hint'     => '1',
         'vendor_pattern'=> '/(?:VENDOR|SUPPLIER)[ \t]*(?:CODE|NO\.?|NUMBER|ID|#)[ \t]*[:\-]?[ \t]*([A-Z0-9][A-Z0-9\-\/]{2,19})/i',
         'po_pattern'    => '/\b(?:PO|P\.O\.|PURCHASE[ \t]*ORDER)[ \t]*(?:NO\.?|NUMBER|#)[ \t]*[:\-]?[ \t]*([A-Z0-9][A-Z0-9\-\/.]{2,24})/i',
+
+        /* Reply capture mailbox */
+        'mailbox_driver'       => 'dropfolder',
+        'mailbox_provider'     => 'gmail',
+        'inbox_dir'            => '',
+        'imap_host'            => '',
+        'imap_port'            => '',
+        'imap_secure'          => '',
+        'imap_user'            => '',
+        'imap_pass'            => '',
+        'imap_folder'          => 'INBOX',
+        'imap_mark_seen'       => '1',
+        'mailbox_last_check'   => '',
+        'mailbox_last_result'  => '',
+
+        /* Quote analysis scoring and sign-off */
+        'score_weight_price'     => '45',
+        'score_weight_delivery'  => '20',
+        'score_weight_response'  => '10',
+        'score_weight_payment'   => '10',
+        'score_weight_financial' => '15',
+        'analysis_company_name'  => 'BGT Oilfield Services Limited',
+        'analysis_default_currency' => 'NGN',
+        'recommender_name'       => '',
+        'recommender_title'      => 'Procurement Officer',
+        'approver_name'          => '',
+        'approver_title'         => 'Head of Procurement',
+        'analysis_footer_note'   => 'Recommendation is a decision aid only. No award or purchase order is issued automatically.',
     ];
 
-    $stmt = $pdo->prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
+    $sql = db_is_mysql()
+        ? 'INSERT IGNORE INTO settings (`key`, value) VALUES (?, ?)'
+        : 'INSERT OR IGNORE INTO settings (`key`, value) VALUES (?, ?)';
+    $stmt = $pdo->prepare($sql);
     foreach ($defaults as $key => $value) {
         $stmt->execute([$key, (string) $value]);
     }
@@ -248,6 +552,7 @@ function delete_batch(int $id): array
 /**
  * Delete a vendor and everything that belongs to it: its POs (and their
  * PDFs), their delivery records, and delivery records addressed to it.
+ * Replies/quotes are detached by the foreign keys (or removed with the vendor).
  * Returns [pos, deliveries, files].
  */
 function delete_vendor(int $id): array

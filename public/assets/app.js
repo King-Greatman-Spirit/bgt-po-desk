@@ -28,6 +28,20 @@ document.addEventListener('submit', (event) => {
   }
 });
 
+/* Quote line editor: add a blank line ----------------------------- */
+
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-add-line]');
+  if (!button) return;
+  const target = document.getElementById(button.getAttribute('data-add-line'));
+  if (!target) return;
+  const line = 'New item | 1 | unit | 0.00 | 0.00';
+  target.value = target.value.trimEnd();
+  target.value = (target.value ? target.value + '\n' : '') + line;
+  target.focus();
+  target.setSelectionRange(target.value.length - line.length, target.value.length - line.length);
+});
+
 /* Vendor list: select all + live count --------------------------- */
 
 const selectAll = document.querySelector('#select-all');

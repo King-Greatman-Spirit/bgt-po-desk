@@ -12,13 +12,13 @@ declare(strict_types=1);
  * so a bad vendor address can never break a batch run.
  */
 
-function send_mail(string $toEmail, string $toName, string $subject, string $html, array $attachments = []): array
+function send_mail(string $toEmail, string $toName, string $subject, string $html, array $attachments = [], ?string $messageId = null): array
 {
     $driver = setting('mail_driver', 'log');
 
     $result = $driver === 'smtp'
-        ? smtp_send_mail($toEmail, $toName, $subject, $html, $attachments)
-        : log_send_mail($toEmail, $toName, $subject, $html, $attachments);
+        ? smtp_send_mail($toEmail, $toName, $subject, $html, $attachments, null, $messageId)
+        : log_send_mail($toEmail, $toName, $subject, $html, $attachments, $messageId);
 
     /* The records copy is its own email, addressed to the copy address.
        A hidden BCC is accepted by Gmail but silently not delivered. */
@@ -64,7 +64,7 @@ function gmail_account(): ?string
  * Driver: log
  * ---------------------------------------------------------- */
 
-function log_send_mail(string $toEmail, string $toName, string $subject, string $html, array $attachments): array
+function log_send_mail(string $toEmail, string $toName, string $subject, string $html, array $attachments, ?string $messageId = null): array
 {
     $root = getenv('BGT_OUTBOX') ?: BGT_STORAGE . '/outbox';
     $dir = $root . '/' . date('Y-m-d');
@@ -72,7 +72,7 @@ function log_send_mail(string $toEmail, string $toName, string $subject, string 
         return ['ok' => false, 'detail' => 'Could not create outbox folder'];
     }
 
-    $eml = build_eml($toEmail, $toName, $subject, $html, $attachments);
+    $eml = build_eml($toEmail, $toName, $subject, $html, $attachments, null, $messageId);
     $safe = preg_replace('/[^a-z0-9]+/i', '-', $toEmail) ?? 'recipient';
     $unique = substr(bin2hex(random_bytes(4)), 0, 8);
     $file = $dir . '/' . date('His') . '-' . $unique . '-' . strtolower($safe) . '.eml';
@@ -84,7 +84,7 @@ function log_send_mail(string $toEmail, string $toName, string $subject, string 
     return ['ok' => true, 'detail' => 'Demo mode: written to storage/outbox/' . basename($dir) . '/' . basename($file)];
 }
 
-function build_eml(string $toEmail, string $toName, string $subject, string $html, array $attachments, ?string $fromEmail = null): string
+function build_eml(string $toEmail, string $toName, string $subject, string $html, array $attachments, ?string $fromEmail = null, ?string $messageId = null): string
 {
     $boundary = 'bgt_' . bin2hex(random_bytes(8));
     $from = $fromEmail ?: setting('mail_from', 'purchase.orders@bgt.example');
@@ -95,9 +95,12 @@ function build_eml(string $toEmail, string $toName, string $subject, string $htm
         'To: ' . mb_encode_mimeheader($toName) . ' <' . $toEmail . '>',
         'Subject: ' . mb_encode_mimeheader($subject),
         'Date: ' . date('r'),
-        'MIME-Version: 1.0',
-        'Content-Type: multipart/mixed; boundary="' . $boundary . '"',
     ];
+    if ($messageId !== null && trim($messageId) !== '') {
+        $head[] = 'Message-ID: ' . trim($messageId);
+    }
+    $head[] = 'MIME-Version: 1.0';
+    $head[] = 'Content-Type: multipart/mixed; boundary="' . $boundary . '"';
 
     $body = "\r\n--$boundary\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
         . chunk_split(base64_encode($html));
@@ -123,7 +126,7 @@ function build_eml(string $toEmail, string $toName, string $subject, string $htm
  * Driver: smtp
  * ---------------------------------------------------------- */
 
-function smtp_send_mail(string $toEmail, string $toName, string $subject, string $html, array $attachments = [], ?string $fromEmail = null): array
+function smtp_send_mail(string $toEmail, string $toName, string $subject, string $html, array $attachments = [], ?string $fromEmail = null, ?string $messageId = null): array
 {
     $host = (string) setting('smtp_host', '');
     $port = (int) setting('smtp_port', '587');
@@ -167,7 +170,7 @@ function smtp_send_mail(string $toEmail, string $toName, string $subject, string
         smtp_cmd($fp, 'RCPT TO:<' . $toEmail . '>', [250, 251]);
         smtp_cmd($fp, 'DATA', [354]);
 
-        $message = build_eml($toEmail, $toName, $subject, $html, $attachments, $fromEmail);
+        $message = build_eml($toEmail, $toName, $subject, $html, $attachments, $fromEmail, $messageId);
         $message = preg_replace('/^\./m', '..', $message) ?? $message;
         fwrite($fp, $message . "\r\n.\r\n");
         $reply = smtp_expect($fp, [250]);

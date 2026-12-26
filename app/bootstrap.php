@@ -18,7 +18,7 @@ define('BGT_APP', __DIR__);
 define('BGT_STORAGE', BGT_ROOT . '/storage');
 define('BGT_DOCS', BGT_ROOT . '/docs');
 
-foreach ([BGT_STORAGE, BGT_STORAGE . '/pos', BGT_STORAGE . '/outbox', BGT_STORAGE . '/tmp'] as $dir) {
+foreach ([BGT_STORAGE, BGT_STORAGE . '/pos', BGT_STORAGE . '/outbox', BGT_STORAGE . '/tmp', BGT_STORAGE . '/inbox', BGT_STORAGE . '/quotes'] as $dir) {
     if (!is_dir($dir)) {
         @mkdir($dir, 0775, true);
     }
@@ -30,6 +30,12 @@ require_once BGT_APP . '/pdf.php';
 require_once BGT_APP . '/mailer.php';
 require_once BGT_APP . '/match.php';
 require_once BGT_APP . '/xlsx.php';
+require_once BGT_APP . '/xlsx_writer.php';
+require_once BGT_APP . '/replies.php';
+require_once BGT_APP . '/quote_parse.php';
+require_once BGT_APP . '/quotes.php';
+require_once BGT_APP . '/analysis.php';
+require_once BGT_APP . '/quote_export.php';
 
 /* ------------------------------------------------------------
  * Output helpers
@@ -101,7 +107,7 @@ function setting(string $key, ?string $default = null): ?string
 {
     if (!isset($GLOBALS['bgt_settings'])) {
         $GLOBALS['bgt_settings'] = [];
-        foreach (getDB()->query('SELECT key, value FROM settings')->fetchAll() as $row) {
+        foreach (getDB()->query('SELECT `key`, value FROM settings')->fetchAll() as $row) {
             $GLOBALS['bgt_settings'][$row['key']] = $row['value'];
         }
     }
@@ -110,10 +116,10 @@ function setting(string $key, ?string $default = null): ?string
 
 function setting_set(string $key, string $value): void
 {
-    $stmt = getDB()->prepare(
-        'INSERT INTO settings (key, value) VALUES (?, ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value'
-    );
+    $sql = db_is_mysql()
+        ? 'INSERT INTO settings (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)'
+        : 'INSERT INTO settings (`key`, value) VALUES (?, ?) ON CONFLICT(`key`) DO UPDATE SET value = excluded.value';
+    $stmt = getDB()->prepare($sql);
     $stmt->execute([$key, $value]);
 
     if (isset($GLOBALS['bgt_settings'])) {
@@ -131,6 +137,7 @@ function page_start(string $title, string $active = '', string $helpKey = ''): v
         'dashboard' => ['index.php',  'Overview'],
         'batch'     => ['batch-new.php', 'New batch'],
         'rfq'       => ['rfqs.php', 'RFQs'],
+        'replies'   => ['rfq-inbox.php', 'Reply inbox'],
         'vendors'   => ['vendors.php', 'Vendors'],
         'help'      => ['help.php', 'Help & guide'],
         'settings'  => ['settings.php', 'Settings'],

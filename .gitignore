@@ -5,6 +5,8 @@ storage/bgt.sqlite-shm
 storage/pos/
 storage/outbox/
 storage/tmp/
+storage/inbox/
+storage/quotes/
 
 # Real company data — kept local, never committed
 samples/real/*.pdf

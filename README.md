@@ -2,13 +2,13 @@
 
 ### One purchase order → one vendor → one receipt. Proof included.
 
-A focused PHP + SQLite procurement desk that solves a real confidentiality problem: **a purchase order must reach exactly one vendor — and we must be able to prove it did.**
+A focused PHP procurement desk (SQLite by default, MySQL-ready) that solves a real confidentiality problem: **a purchase order must reach exactly one vendor — and we must be able to prove it did.**
 
 Emailing 75 PO PDFs in one message to 38 vendors leaks every contract to every supplier. BGT PO Desk replaces that with a controlled, auditable workflow:
 
 **Upload → match → review → send → receipt → retry**
 
-No framework. No Composer install. No build step. Just PHP 8.2+, SQLite and a browser.
+No framework. No Composer install. No build step. Just PHP 8.2+, SQLite (or MySQL) and a browser.
 
 ![BGT PO Desk overview](docs/screenshots/overview.png)
 
@@ -33,6 +33,45 @@ Ask many vendors to quote for the same job — while every vendor receives **the
 - **Due dates included** — add “Quotes due by” and it appears in every vendor’s email.
 
 The RFQ screen lives beside the PO pipeline in the sidebar under **RFQs**.
+
+---
+
+## 📊 RFQ Response & Price Analysis
+
+Collect the supplier replies, turn them into editable quotes, compare them side by side, and record a signed recommendation and approval — **with a person checking every extracted figure**.
+
+**Capture → review quote → confirm → score → recommend → approve**  
+*(nothing is awarded or ordered automatically)*
+
+### What it does
+
+- **Reply inbox** — capture supplier replies from a **configurable mailbox**:
+  - **Demo drop folder** (default): drop `.eml` files into `storage/inbox` and press *Check mailbox*.
+  - **Upload `.eml`** or **draw a reply manually** — safe fallback with no mailbox setup.
+  - **IMAP**: Gmail (`imap.gmail.com:993` SSL), Outlook / Microsoft 365 (`outlook.office365.com:993` SSL) or custom server. Gmail needs an App Password; Outlook/Microsoft 365 depends on the tenant allowing IMAP and basic auth.
+- **Smart matching** — replies are matched to the right RFQ and vendor by `In-Reply-To` (against our stored outbound `Message-ID`), sender address, or RFQ reference in the subject. Anything uncertain waits in the inbox for a human to **assign**; duplicate `Message-ID`s are skipped.
+- **Attachments** — PDF, XLSX, CSV/TSV, DOCX and text/HTML attachments are stored safely and their text is read for quote extraction.
+- **Human-reviewed quote extraction** — reads line items, subtotal, VAT/tax, total, currency, delivery lead time, payment terms, validity and quote reference into a **draft** form. Confidence and extraction notes are shown. Nothing is final until a buyer confirms it.
+- **Response tracking** — per RFQ: how many vendors were invited, how many replied, who is still awaiting a reply, and how many quotes are draft vs confirmed.
+- **Price analysis sheet** — vendor comparison matrix and line-item comparison, with configurable weighted scoring (defaults: **Price 45 · Delivery 20 · Response 10 · Payment 10 · Financial capacity 15**). The **lowest price** and **best evaluated score** are highlighted separately; mixed currencies are flagged.
+- **Financial capacity** — a manual 1–5 rating based on your own checks; the app never fetches financial data.
+- **Recommendation & approval sign-off** — configurable default names/titles, typed signature that must match the signer's full name, and an approver who must be a **different person** from the recommender. Revising the recommendation clears the prior approval.
+- **Exports** — print / save as PDF (print stylesheet) and **Excel `.xlsx`** with tabs: Summary, Item Comparison, Line Items, Replies, Activity Log. The workbook contains values only (no formulas), so supplier text cannot inject formulas.
+
+### Demo data included
+
+`php seed.php` creates **RFQ Demo — Hydraulic Hose Supply** with 4 invited vendors:
+
+| Vendor | Reply | Quote | Result |
+|---|---|---|---|
+| Prime Hydraulics | 6 h after send | Confirmed, NGN 3,332,500 | Best evaluated score |
+| Zenith Oilfield Supplies | 20 h after send | Confirmed, NGN 3,476,550 | Strongest financial rating |
+| Delta Marine Services | 30 h after send | Waiting in the demo inbox (`.eml`) | Press *Check mailbox* to capture & draft |
+| Nova Industrial Supplies | — | — | Non-responder |
+
+The same `.eml` samples live in [`samples/`](samples/) for upload tests. All names, addresses and figures are invented demo data.
+
+**Mailbox & scoring configuration** lives in **Settings → Mailbox capture** and **Settings → Price analysis & sign-off**.
 
 ---
 
@@ -98,19 +137,40 @@ Point a vhost's document root at `C:\laragon\www\BGT\public` (not at `BGT`). The
 
 Run `php seed.php` at any time to return the demo to a clean state.
 
+### Database: SQLite by default, MySQL when needed
+
+No setup is required for a demo — data lives in `storage/bgt.sqlite`. For a shared server, point the app at MySQL with environment variables (the schema and default settings are created automatically on first connection):
+
+```text
+BGT_DB_DRIVER=mysql
+BGT_DB_HOST=127.0.0.1
+BGT_DB_PORT=3306
+BGT_DB_NAME=bgt
+BGT_DB_USER=bgt
+BGT_DB_PASS=secret
+```
+
+All queries use portable PDO SQL; `php tests/run.php` passes on both engines (see the MySQL test command below). `php seed.php` resets whichever database is configured — **never run it against a production database**. Settings → Current system status shows the active database. The included `Dockerfile` installs `pdo_mysql` alongside SQLite.
+
 ---
 
 ## Check it works
 
 ```powershell
-php tests\run.php                       # 50 checks: matching, PDF/OCR, delivery, retry, RFQ, stats
+php tests\run.php                       # 102 checks: matching, PDF/OCR, delivery, retry, RFQ, replies, scoring, sign-off, XLSX
 php tools\ocr_check.php                 # is OCR found, and can it read the scanned sample?
 php tools\make_samples.php              # rebuild the sample pack
 ```
 
+The same suite also runs against **MySQL** (the named test database is wiped):
+
+```powershell
+$env:BGT_TEST_MYSQL='1'; $env:BGT_TEST_MYSQL_DB='bgt_test'; php tests\run.php
+```
+
 Or with Composer scripts: `composer test`, `composer samples`, `composer serve`, `composer seed`.
 
-The sample pack (`samples/`) has text-based POs **and one scanned PO that only OCR can read** — upload them through *New batch* to see both paths work.
+The sample pack (`samples/`) has text-based POs **and one scanned PO that only OCR can read** — upload them through *New batch* to see both paths work. It also includes demo supplier reply `.eml` files for the reply inbox.
 
 ---
 
@@ -119,6 +179,8 @@ The sample pack (`samples/`) has text-based POs **and one scanned PO that only O
 Log in → **Batch 2026-041** → **Send remaining (73)** → watch 71 deliver, 2 fail → open **Vendors**, fix `BGT-V0031` → back to the batch → **Retry failed (2)** → 2 recovered.
 
 Then open **RFQs** → choose a title and category → write a formatted message → watch the preview update → **Create RFQ** → review the vendor list → **Send all waiting**.
+
+Then open **Reply inbox** → **Check mailbox** → Delta Marine's reply is captured and drafted → review and confirm it → **Price analysis** → check the comparison, recommend a vendor and sign → have a different person approve → **Export Excel** or **Print / PDF**.
 
 That arc — *fail, fix, retry, recover* — is the thing Power Automate could not do. Full script in [`docs/GUIDE.md`](docs/GUIDE.md).
 
@@ -137,22 +199,36 @@ BGT/
 │   ├── po.php           one PO: details, history, extracted text
 │   ├── rfqs.php         RFQ list + rich-text RFQ builder with live preview
 │   ├── rfq.php          one RFQ: details, email preview, recipients, send/retry
+│   ├── rfq-inbox.php    reply capture (mailbox check, .eml upload, manual, assignment)
+│   ├── rfq-reply.php    one captured reply + attachments + assignment
+│   ├── rfq-quote.php    editable quote review / confirm / reopen
+│   ├── rfq-analysis.php price analysis sheet + recommendation/approval sign-off
+│   ├── rfq-export.php   Excel (.xlsx) export endpoint
+│   ├── rfq-file.php     safe attachment download
 │   ├── help.php         in-app help centre (what every screen does)
-│   ├── settings.php     mail, reading, account
+│   ├── settings.php     mail, mailbox capture, scoring, sign-off, reading, account
 │   ├── download.php     PDF and CSV delivery log
 │   └── assets/          stylesheet, script, BGT logo, help audio
 ├── app/             ← not web-exposed
 │   ├── bootstrap.php    config, helpers, layout
-│   ├── db.php           SQLite schema + settings
+│   ├── db.php           portable SQLite / MySQL schema + settings
 │   ├── auth.php         login, session guard
 │   ├── pdf.php          PDF text extraction + demo PDF writer
 │   ├── mailer.php       delivery (log driver / SMTP driver)
 │   ├── match.php        ⭐ delivery + RFQ email/send functions
-│   └── xlsx.php         spreadsheet reader
+│   ├── replies.php      mailbox capture, .eml/MIME parser, attachments, matching
+│   ├── quote_parse.php  best-effort quote text & line-item extraction
+│   ├── quotes.php       quote draft/confirm/reopen logic
+│   ├── analysis.php     scoring, ranking, item matrix, sign-off rules
+│   ├── quote_export.php Excel sheet builders for the analysis
+│   ├── xlsx.php         spreadsheet reader
+│   └── xlsx_writer.php  dependency-free .xlsx writer (PharData ZIP)
 ├── storage/         ← not web-exposed
-│   ├── bgt.sqlite       the database (one file, copy = backup)
+│   ├── bgt.sqlite       the SQLite database (one file, copy = backup)
 │   ├── pos/             the uploaded PDFs
-│   └── outbox/          demo-mode emails (.eml, open in any mail client)
+│   ├── outbox/          demo-mode emails (.eml, open in any mail client)
+│   ├── inbox/           demo reply drop folder (+ processed/)
+│   └── quotes/          stored reply attachments
 ├── docs/
 │   ├── screenshots/     UI previews used in this README
 │   ├── po-foundation.md how POs work worldwide (the context document)
@@ -230,9 +306,12 @@ The database is seeded with demo data on first boot, and the free plan sleeps af
 | **One status column per recipient** | `pending → sent / failed` lives in the data, not in a flow. |
 | **One vendor master** | Vendor identity, email and categories exist in exactly one place. |
 | **Nothing sends on a guess** | An unmatched PO becomes a row a human can fix, never an email. |
+| **Automation + human review** | Reply extraction drafts quotes; a buyer must confirm every quote before it is scored. |
+| **No automatic award or PO** | Approval records a signed decision only — the normal PO process continues separately. |
+| **Portable database layer** | SQLite by default; the same schema, helpers and tests run on MySQL. |
 | **Sanitised rich text** | RFQ messages keep only safe formatting tags; attributes and scripts are stripped on both input and output. |
-| **SQLite** | No server to install. The database is one file that travels with the app. |
-| **Log mail driver by default** | The demo can never accidentally email a real supplier. |
+| **Values-only Excel export** | `.xlsx` writer writes inline strings/numbers (no formulas), avoiding formula injection from supplier text. |
+| **Log mail driver by default** | The demo can never accidentally email a real supplier. Mailbox capture only reads. |
 
 ---
 
@@ -242,10 +321,13 @@ The database is seeded with demo data on first boot, and the free plan sleeps af
 2. In **Settings → Email delivery**, set the sender address and switch to **Live SMTP**, fill the server details, and press **Send test**.
 3. Configure SPF/DKIM on the sending domain, or deliver through Microsoft Graph from the company mailbox.
 4. Load the real vendor master (Vendors → CSV: `code, name, email, category`; template in `docs/`). Categories power RFQ targeting.
-5. In **Settings → Document reading**, tune the PO / vendor patterns against a real redacted PO using the try-it box.
-6. Install Tesseract + pdftoppm on the server if scanned POs are expected (Settings shows whether OCR is available).
-7. Serve over HTTPS.
-8. Keep `storage/` out of the web root and include it in backups.
+5. In **Settings → Mailbox capture**, choose **IMAP** (or keep the drop folder/manual mode), fill the company mailbox details and press **Save & test connection**. Gmail needs an App Password; Outlook/Microsoft 365 needs IMAP/basic auth enabled by the tenant admin. Capture only reads replies.
+6. In **Settings → Price analysis & sign-off**, review the scoring weights, company name, default recommender and approver names/titles.
+7. In **Settings → Document reading**, tune the PO / vendor patterns against a real redacted PO using the try-it box.
+8. Install Tesseract + pdftoppm on the server if scanned POs are expected (Settings shows whether OCR is available).
+9. For shared production use, configure MySQL (`BGT_DB_DRIVER=mysql` + credentials) and back up the database and `storage/`.
+10. Serve over HTTPS.
+11. Keep `storage/` out of the web root.
 
 ---
 
@@ -254,9 +336,13 @@ The database is seeded with demo data on first boot, and the free plan sleeps af
 - **Scanned PDFs need OCR.** When Tesseract and pdftoppm are installed, the app reads scans automatically (Settings shows whether OCR is available). Without them, a scanned PO returns no text and lands in `unmatched`. That is deliberate: the system refuses to guess a vendor from a document it cannot read.
 - **Email can still be forwarded.** This narrows the leak from *every vendor* to *the intended vendor*. It does not seal the channel. A vendor portal is the permanent fix (phase 2).
 - **Sending is synchronous.** 75 emails in one request is fine for SMTP; at 500+ move the send loop to a CLI worker.
-- **RFQ replies arrive as normal email.** Vendor responses are not ingested into the app yet; the RFQ screen tracks sending, not the returned quotation.
+- **Quote extraction is best-effort.** Supplier formats vary, so figures are drafted for human review and never auto-awarded. Scanned attachments need OCR (or manual entry); messy tables may need correction on the quote form.
+- **Live IMAP uses basic LOGIN.** Gmail requires an App Password; Outlook/Microsoft 365 may block IMAP/basic auth by tenant policy. The demo drop folder and manual capture work without any mailbox.
+- **Mixed currencies are flagged, not converted.** Price is scored within each currency and the lowest-price flag is withheld across currencies.
+- **Scoring defaults are generic** (price/delivery/response/payment/financial weights) until real company rules are agreed; weights and sign-off defaults are configurable in Settings.
+- **Production MySQL still needs provisioning.** Local MySQL 8.0 passes the same test suite, but production credentials/hosting are a deployment step; `seed.php` wipes the configured database.
 - **No amendments/cancellations yet.** A revised PO would need a revision field before this is production-safe for variation-heavy suppliers.
-- **Demo data is fake.** `*.example` addresses, invented vendor names, synthetic totals.
+- **Demo data is fake.** `*.example` addresses, invented vendor names, synthetic totals. Never contact real suppliers without approval.
 
 ---
 

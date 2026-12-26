@@ -38,25 +38,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]);
             $rfqId = (int) $pdo->lastInsertId();
 
-            $savePreset = $pdo->prepare('INSERT OR IGNORE INTO rfq_presets (kind, value) VALUES (?, ?)');
             if ($saveTitle) {
-                $savePreset->execute(['title', $title]);
+                db_insert_ignore('rfq_presets', ['kind' => 'title', 'value' => $title]);
             }
             if ($saveCategory) {
-                $savePreset->execute(['category', $category]);
+                db_insert_ignore('rfq_presets', ['kind' => 'category', 'value' => $category]);
             }
 
             /* Add all active vendors, or the matching category, up front. */
-            $insert = $pdo->prepare(
-                'INSERT OR IGNORE INTO rfq_vendors (rfq_id, vendor_id, email) VALUES (?, ?, ?)'
-            );
             foreach ($pdo->query('SELECT id, email, category FROM vendors WHERE is_active = 1 ORDER BY name') as $v) {
                 $vendorCategories = category_list($v['category']);
                 if (!$vendorCategories) {
                     $vendorCategories = ['Uncategorised'];
                 }
                 if ($category === '' || in_array($category, $vendorCategories, true)) {
-                    $insert->execute([$rfqId, $v['id'], $v['email']]);
+                    db_insert_ignore('rfq_vendors', ['rfq_id' => $rfqId, 'vendor_id' => (int) $v['id'], 'email' => $v['email']]);
                 }
             }
 
@@ -196,10 +192,13 @@ page_start('RFQs', 'rfq', 'rfq');
     <?php else: ?>
         <div class="table-scroll">
             <table>
-                <thead><tr><th>RFQ</th><th>Category</th><th>Due</th><th class="right">Vendors</th><th class="right">Sent</th><th></th></tr></thead>
+                <thead><tr><th>RFQ</th><th>Category</th><th>Due</th><th class="right">Vendors</th><th class="right">Sent</th><th class="right">Replied</th><th class="right">Quotes</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($rfqs as $r): ?>
-                    <?php $s = rfq_stats((int) $r['id']); ?>
+                    <?php
+                    $s = rfq_stats((int) $r['id']);
+                    $rs = rfq_reply_stats((int) $r['id']);
+                    ?>
                     <tr>
                         <td><a href="rfq.php?id=<?= (int) $r['id'] ?>"><strong><?= h($r['title']) ?></strong></a>
                             <div class="small muted">#<?= (int) $r['id'] ?> · <?= h(fmt_dt($r['created_at'])) ?></div>
@@ -208,7 +207,18 @@ page_start('RFQs', 'rfq', 'rfq');
                         <td class="small"><?= h($r['due_date'] ?: '—') ?></td>
                         <td class="right"><?= $s['total'] ?></td>
                         <td class="right"><?= $s['sent'] ?></td>
-                        <td class="right"><a class="btn btn-sm" href="rfq.php?id=<?= (int) $r['id'] ?>">Open</a></td>
+                        <td class="right">
+                            <?= (int) $rs['replied'] ?>
+                            <?php if ((int) $rs['awaiting'] > 0): ?><div class="small muted"><?= (int) $rs['awaiting'] ?> awaiting</div><?php endif; ?>
+                        </td>
+                        <td class="right">
+                            <?= (int) $rs['confirmed'] ?><span class="muted">/<?= (int) $rs['quotes'] ?></span>
+                            <?php if ((int) $rs['quotes'] > (int) $rs['confirmed']): ?><div class="small muted">draft to review</div><?php endif; ?>
+                        </td>
+                        <td class="right nowrap">
+                            <a class="btn btn-sm" href="rfq.php?id=<?= (int) $r['id'] ?>">Open</a>
+                            <a class="btn btn-sm btn-primary" href="rfq-analysis.php?id=<?= (int) $r['id'] ?>">Analysis</a>
+                        </td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>

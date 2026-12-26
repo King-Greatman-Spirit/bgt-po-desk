@@ -564,12 +564,197 @@ pre.extract {
 .file-list div { padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .file-list div:last-child { border-bottom: 0; }
 
+/* ---------------- Reply capture & price analysis ---------------- */
+
+.mt-xs { margin-top: 4px; }
+.soft { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
+.badge.confirmed { color: var(--ok); background: var(--ok-bg); }
+.badge.draft { color: var(--warn); background: var(--warn-bg); }
+.badge.imap { color: var(--info); background: var(--info-bg); }
+.badge.manual { color: var(--muted); background: #eef1f7; }
+.queue-pending { accent-color: var(--warn); }
+.preset-save { font-size: 12.5px; color: var(--muted); }
+
+.section-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--muted);
+  margin: 6px 0 0;
+}
+h3.section-title { font-size: 12.5px; margin-bottom: 4px; }
+
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.grid-4 > * { min-width: 0; }
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.stat-grid .stat { padding: 12px 14px; }
+.stat-num { font-size: 24px; font-weight: 680; letter-spacing: -.5px; line-height: 1.1; }
+.stat-sub { font-size: 13px; font-weight: 500; color: var(--muted); }
+.stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-top: 4px; }
+
+.analysis-sheet { display: grid; gap: 16px; margin-top: 16px; }
+.analysis-sheet > .card + .card { margin-top: 0; }
+.analysis-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+}
+.eyebrow {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.analysis-title { font-size: 21px; margin-bottom: 4px; }
+.analysis-company { text-align: right; font-size: 13px; }
+.analysis-foot { font-size: 12px; color: var(--muted); text-align: center; padding: 2px 0 8px; }
+
+.table-scroll table.analysis-table { min-width: 1080px; }
+.table-scroll table.analysis-table.matrix { min-width: 720px; }
+.analysis-table td, .analysis-table th { padding: 8px 10px; font-size: 12.6px; }
+tr.row-best td { background: #f2fbf6; }
+tbody tr.row-best:hover td { background: #ebf8f1; }
+.analysis-table tr.measure-row td { background: #fafbfe; }
+
+.flag-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.flag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 650;
+  background: #eef1f7;
+  color: #4d5668;
+  white-space: nowrap;
+}
+.flag-low { background: var(--ok-bg); color: var(--ok); }
+.flag-warn { background: var(--warn-bg); color: var(--warn); }
+
+.rank {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 7px;
+  background: #eef1f7;
+  font-weight: 700;
+  font-size: 12px;
+}
+.rank-1 { background: var(--navy); color: #fff; }
+
+.meter { height: 6px; background: #eef1f7; border-radius: 999px; overflow: hidden; margin-top: 4px; }
+.meter span { display: block; height: 100%; background: var(--navy); border-radius: 999px; }
+
+.extraction-box {
+  background: #f6f8ff;
+  border: 1px solid #dfe6f8;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+.readonly-box {
+  border: 1px solid var(--line);
+  background: #fafbfe;
+  border-radius: 8px;
+  padding: 9px 11px;
+}
+.stage-note {
+  border-left: 3px solid var(--navy);
+  background: #f6f8ff;
+  border-radius: 0 8px 8px 0;
+  padding: 9px 12px;
+  font-size: 12.8px;
+}
+.reply-body {
+  white-space: pre-wrap;
+  background: #fafbfe;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.attachment {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: #fff;
+}
+.attachment + .attachment { margin-top: 8px; }
+textarea.line-items { min-height: 160px; white-space: pre; overflow-x: auto; line-height: 1.6; }
+
+.decision-box {
+  border: 1px solid var(--line);
+  background: #fafbfe;
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.signoff-block {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+.signature {
+  font-family: "Segoe Script", "Bradley Hand", "Ink Free", cursive;
+  font-size: 18px;
+  color: var(--navy);
+}
+
+@media (max-width: 1100px) {
+  .grid-4 { grid-template-columns: repeat(2, 1fr); }
+}
+
 @media (max-width: 860px) {
   .shell { flex-direction: column; }
   .side { width: 100%; flex: none; flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px; overflow-x: auto; }
   .brand { padding: 0; }
   .side nav { flex-direction: row; }
   .side-foot { display: none; }
-  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
   .wrap, .top { padding-left: 16px; padding-right: 16px; }
+  .analysis-head { flex-direction: column; }
+  .analysis-company { text-align: left; }
+}
+
+/* ---------------- Print / save as PDF ---------------- */
+
+@media print {
+  body { background: #fff; font-size: 11px; }
+  .side, .top, .no-print, .signoff-block, .btn, form:not(.print-keep) { display: none !important; }
+  .shell { display: block; min-height: 0; }
+  .main { display: block; }
+  .wrap { max-width: none; padding: 0; }
+  .card, .analysis-head { box-shadow: none; break-inside: avoid; }
+  .card { border-color: #c9d0dd; }
+  .analysis-title { font-size: 16px; }
+  .stat-grid { grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .stat-grid .stat { padding: 6px 8px; }
+  .stat-num { font-size: 16px; }
+  .stat-label { font-size: 8.5px; }
+  .table-scroll { overflow: visible; border: 0; }
+  .table-scroll table.analysis-table,
+  .table-scroll table.analysis-table.matrix { min-width: 0; }
+  .analysis-table td, .analysis-table th { padding: 4px 5px; font-size: 8.5px; }
+  th { background: #f0f2f7 !important; }
+  tr.row-best td { background: #eef8f2 !important; }
+  .reply-body { max-height: none; }
+  .note { margin-bottom: 8px; }
+  a { color: inherit; text-decoration: none; }
 }

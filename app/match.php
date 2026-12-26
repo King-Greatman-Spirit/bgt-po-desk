@@ -715,11 +715,16 @@ function rfq_send(int $recipientId): array
         return rfq_record($row, 'failed', 'Vendor is inactive');
     }
 
+    $domain = substr(strrchr((string) setting('mail_from', 'bgt.local'), '@') ?: '@bgt.local', 1) ?: 'bgt.local';
+    $messageId = '<rfq-' . (int) $row['id'] . '-' . bin2hex(random_bytes(8)) . '@' . $domain . '>';
+
     $result = send_mail(
         (string) $row['email'],
         (string) $row['v_name'],
         $subject = 'Request for Quote: ' . $row['title'],
-        $bodyHtml = rfq_email_html($row, ['name' => $row['v_name']])
+        $bodyHtml = rfq_email_html($row, ['name' => $row['v_name']]),
+        [],
+        $messageId
     );
 
     return rfq_record(
@@ -727,7 +732,8 @@ function rfq_send(int $recipientId): array
         $result['ok'] ? 'sent' : 'failed',
         $result['detail'],
         $subject,
-        $bodyHtml
+        $bodyHtml,
+        $messageId
     );
 }
 
@@ -736,7 +742,8 @@ function rfq_record(
     string $status,
     string $detail,
     ?string $subject = null,
-    ?string $bodyHtml = null
+    ?string $bodyHtml = null,
+    ?string $messageId = null
 ): array
 {
     $pdo = getDB();
@@ -745,7 +752,7 @@ function rfq_record(
             'UPDATE rfq_vendors
                 SET status = ?, last_error = ?, attempts = attempts + 1, sent_at = ?,
                     sent_subject = ?, sent_body_html = ?, sent_to = ?,
-                    sent_vendor_name = ?, sent_from_name = ?
+                    sent_vendor_name = ?, sent_from_name = ?, sent_message_id = ?
               WHERE id = ?'
         )->execute([
             $status,
@@ -756,6 +763,7 @@ function rfq_record(
             (string) ($row['email'] ?? ''),
             (string) ($row['v_name'] ?? $row['sent_vendor_name'] ?? 'Vendor'),
             trim((string) setting('mail_from_name', '')) ?: 'BGT Procurement',
+            $messageId ?? '',
             $row['id'],
         ]);
     } else {

@@ -24,8 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $vendorId = (int) ($_POST['vendor_id'] ?? 0);
         $vendor = find_vendor_by_id($vendorId);
         if ($vendor) {
-            $pdo->prepare('INSERT OR IGNORE INTO rfq_vendors (rfq_id, vendor_id, email) VALUES (?, ?, ?)')
-                ->execute([$rfqId, $vendorId, $vendor['email']]);
+            db_insert_ignore('rfq_vendors', ['rfq_id' => $rfqId, 'vendor_id' => $vendorId, 'email' => $vendor['email']]);
             flash('success', $vendor['name'] . ' added to the RFQ.');
         }
     }
@@ -35,17 +34,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             array_map('intval', (array) ($_POST['vendor_ids'] ?? [])),
             static fn(int $id): bool => $id > 0
         )));
-        $insert = $pdo->prepare(
-            'INSERT OR IGNORE INTO rfq_vendors (rfq_id, vendor_id, email) VALUES (?, ?, ?)'
-        );
         $added = 0;
         foreach ($vendorIds as $vendorId) {
             $vendor = find_vendor_by_id($vendorId);
             if (!$vendor) {
                 continue;
             }
-            $insert->execute([$rfqId, $vendorId, $vendor['email']]);
-            $added += $insert->rowCount();
+            if (db_insert_ignore('rfq_vendors', ['rfq_id' => $rfqId, 'vendor_id' => $vendorId, 'email' => $vendor['email']])) {
+                $added++;
+            }
         }
         flash('success', $added ? "{$added} vendor(s) added to the RFQ." : 'No new vendors were added.');
     }
@@ -75,6 +72,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'delete') {
+        /* Remove stored reply attachment files before the rows cascade away. */
+        $stmt = $pdo->prepare('SELECT stored_path FROM rfq_attachments WHERE rfq_id = ?');
+        $stmt->execute([$rfqId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $storedPath) {
+            $full = reply_attachment_path((string) $storedPath);
+            if (is_file($full)) {
+                @unlink($full);
+            }
+        }
         $pdo->prepare('DELETE FROM rfq_vendors WHERE rfq_id = ?')->execute([$rfqId]);
         $pdo->prepare('DELETE FROM rfqs WHERE id = ?')->execute([$rfqId]);
         flash('success', 'RFQ deleted.');
@@ -95,6 +101,14 @@ $stmt->execute([$rfqId]);
 $recipients = $stmt->fetchAll();
 
 $stats = rfq_stats($rfqId);
+$replyStats = rfq_reply_stats($rfqId);
+$latestQuotes = rfq_latest_quotes($rfqId);
+$replyCounts = [];
+$stmt = $pdo->prepare('SELECT vendor_id, COUNT(*) AS n FROM rfq_replies WHERE rfq_id = ? AND vendor_id IS NOT NULL GROUP BY vendor_id');
+$stmt->execute([$rfqId]);
+foreach ($stmt->fetchAll() as $row) {
+    $replyCounts[(int) $row['vendor_id']] = (int) $row['n'];
+}
 
 $stmt = $pdo->prepare(
     'SELECT id, code, name, email FROM vendors
@@ -115,6 +129,9 @@ page_start('RFQ · ' . $rfq['title'], 'rfq', 'rfq');
 
 <div class="row">
     <a class="btn btn-sm" href="rfqs.php">← RFQs</a>
+    <span class="spacer"></span>
+    <a class="btn btn-sm" href="rfq-inbox.php">Reply inbox</a>
+    <a class="btn btn-sm btn-primary" href="rfq-analysis.php?id=<?= (int) $rfqId ?>">📊 Price analysis</a>
 </div>
 
 <div class="grid-2 mt">
@@ -137,6 +154,19 @@ page_start('RFQ · ' . $rfq['title'], 'rfq', 'rfq');
                     <tr><td><strong>Message</strong></td><td><?= $rfq['body'] ? rfq_clean_body((string) $rfq['body']) : '—' ?></td></tr>
                     <tr><td><strong>Created</strong></td><td><?= h(fmt_dt($rfq['created_at'])) ?></td></tr>
                     <tr><td><strong>Vendors</strong></td><td><?= $stats['total'] ?> (<?= $stats['pending'] ?> waiting, <?= $stats['failed'] ?> failed)</td></tr>
+                    <tr>
+                        <td><strong>Responses</strong></td>
+                        <td>
+                            <strong><?= (int) $replyStats['replied'] ?></strong> of <?= (int) $replyStats['sent'] ?> sent vendors replied
+                            · <?= (int) $replyStats['confirmed'] ?> confirmed quote(s)
+                            <?php if ((int) $replyStats['quotes'] > (int) $replyStats['confirmed']): ?>
+                                · <?= (int) $replyStats['quotes'] - (int) $replyStats['confirmed'] ?> draft(s) to review
+                            <?php endif; ?>
+                            <?php if ((int) $replyStats['awaiting'] > 0): ?>
+                                · <span class="muted"><?= (int) $replyStats['awaiting'] ?> awaiting reply</span>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -202,9 +232,14 @@ page_start('RFQ · ' . $rfq['title'], 'rfq', 'rfq');
         <p class="muted small">One row is one vendor email. Tick only the pending rows you want to send.</p>
         <div class="table-scroll">
             <table>
-                <thead><tr><th></th><th>Vendor</th><th>Email</th><th>Status</th><th class="right">Tries</th><th>Last activity</th><th class="right"></th></tr></thead>
+                <thead><tr><th></th><th>Vendor</th><th>Email</th><th>Status</th><th class="right">Tries</th><th>Last activity</th><th>Reply / quote</th><th class="right"></th></tr></thead>
                 <tbody>
                 <?php foreach ($recipients as $r): ?>
+                    <?php
+                    $vid = (int) $r['vendor_id'];
+                    $vendorQuote = $latestQuotes[$vid] ?? null;
+                    $vendorReplyCount = $replyCounts[$vid] ?? 0;
+                    ?>
                     <tr>
                         <td>
                             <?php if ($r['status'] === 'pending'): ?>
@@ -225,7 +260,32 @@ page_start('RFQ · ' . $rfq['title'], 'rfq', 'rfq');
                         </td>
                         <td class="right"><?= (int) $r['attempts'] ?></td>
                         <td class="small muted nowrap"><?= h(fmt_dt($r['sent_at'] ?: $r['created_at'])) ?></td>
+                        <td class="small">
+                            <?php if ($vendorReplyCount > 0): ?>
+                                <span class="badge confirmed"><?= $vendorReplyCount ?> repl<?= $vendorReplyCount === 1 ? 'y' : 'ies' ?></span>
+                            <?php elseif ($r['status'] === 'sent'): ?>
+                                <span class="badge pending">Awaiting reply</span>
+                            <?php else: ?>
+                                <span class="muted">—</span>
+                            <?php endif; ?>
+                            <?php if ($vendorQuote): ?>
+                                <div class="mt-xs">
+                                    <a class="badge <?= $vendorQuote['status'] === 'confirmed' ? 'confirmed' : 'draft' ?>"
+                                       href="rfq-quote.php?id=<?= (int) $vendorQuote['id'] ?>">
+                                        <?= h(quote_status_label((string) $vendorQuote['status'])) ?>
+                                    </a>
+                                    <?php if ($vendorQuote['total'] !== null): ?>
+                                        <div class="muted mono"><?= h(quote_format_money((float) $vendorQuote['total'], (string) $vendorQuote['currency'])) ?></div>
+                                    <?php endif; ?>
+                                </div>
+                            <?php elseif ($r['status'] === 'sent'): ?>
+                                <div class="mt-xs"><a class="small" href="rfq-quote.php?rfq_id=<?= (int) $rfqId ?>&vendor_id=<?= $vid ?>">Enter quote manually</a></div>
+                            <?php endif; ?>
+                        </td>
                         <td class="right nowrap">
+                            <?php if ($vendorQuote): ?>
+                                <a class="btn btn-sm" href="rfq-quote.php?id=<?= (int) $vendorQuote['id'] ?>"><?= $vendorQuote['status'] === 'confirmed' ? 'View quote' : 'Review quote' ?></a>
+                            <?php endif; ?>
                             <?php if ($r['status'] === 'sent'): ?>
                                 <a class="btn btn-sm" href="rfq-email.php?recipient_id=<?= (int) $r['id'] ?>">View email</a>
                             <?php endif; ?>

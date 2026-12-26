@@ -204,4 +204,221 @@ return [
         HTML,
 ],
 
+/* ============================================================
+ * RFQ response & price analysis
+ * ============================================================ */
+
+[
+    'id'    => 'rfq',
+    'n'     => 8,
+    'title' => 'RFQs & sending invitations',
+    'speech' => 'Section eight. RFQs. An RFQ is a request for quotation. Give it a title and category, choose the vendors who should quote, save it, then send each vendor its own email. Nothing sends until you press send in the sending queue, and in demo mode every email goes to the outbox folder, not to a real supplier. On each RFQ you can see how many vendors replied, how many quotes are confirmed, which vendors are still waiting, and open the reply inbox or price analysis.',
+    'html' => <<<'HTML'
+        <p><strong>What it is:</strong> a request for quotation sent to selected vendors, with a record of who was
+        asked, who replied, and which quotes are ready for comparison.</p>
+
+        <ol class="steps">
+            <li>On <a href="rfqs.php">RFQs</a>, enter a title and category — save them as presets if you will reuse them.</li>
+            <li>Pick the vendors to invite, or add the matching category automatically.</li>
+            <li>Save the RFQ, preview the email, then tick the vendors and send from the <b>sending queue</b>.</li>
+            <li>Open the RFQ to see per-vendor delivery status, replies, draft or confirmed quotes, and quick links to
+                <b>Price analysis</b> and <b>Reply inbox</b>.</li>
+        </ol>
+
+        <div class="example">
+            <strong>Example — RFQ Demo</strong>
+            “RFQ Demo — Hydraulic Hose Supply” invited four vendors.<br>
+            In demo mode, invitations and replies never leave the system — they are written to
+            <span class="mono">storage/outbox</span> or read from the demo inbox.
+        </div>
+
+        <div class="note note-info"><b>One RFQ email per vendor.</b> Vendors never see who else was invited.
+        <b>View email</b> shows the exact message that was stored for a sent invitation.</div>
+        HTML,
+],
+
+[
+    'id'    => 'reply-inbox',
+    'n'     => 9,
+    'title' => 'Capturing supplier replies',
+    'speech' => 'Section nine. Reply inbox. Supplier answers arrive as emails, and the inbox captures them in one of three ways: read the demo drop folder, connect a real mailbox over I M A P, or upload a dot eml file or paste a reply manually. The system reads the message and attachments, then matches it to the right R F Q and vendor by thread header, sender address, subject reference, or by asking you to assign it. Unmatched replies wait in the inbox and nothing is guessed.',
+    'html' => <<<'HTML'
+        <p><strong>What it is:</strong> the place where supplier replies land and get matched to an RFQ vendor.</p>
+
+        <p><strong>Ways a reply can arrive:</strong></p>
+        <ul class="plain">
+            <li><b>Check mailbox</b> — in demo mode this reads <span class="mono">.eml</span> files from the drop
+                folder (<span class="mono">storage/inbox</span>). In IMAP mode it reads unread messages from the configured mailbox.</li>
+            <li><b>Upload .eml</b> — save an email file from your mail app and upload it here.</li>
+            <li><b>Draw a reply manually</b> — capture a phone call or forwarded quote by typing the sender, subject,
+                body and quote figures.</li>
+        </ul>
+
+        <p>Matching tries the <b>In-Reply-To</b> header against our sent email, then the sender address, the RFQ
+        reference in the subject, and finally asks you to <b>assign</b> the reply to an RFQ vendor.</p>
+
+        <div class="example">
+            <strong>What happens next</strong>
+            Matched reply → a <b>draft quote</b> is extracted and queued for your review.<br>
+            Unmatched reply → stays in the inbox until a person assigns it.
+        </div>
+
+        <div class="note note-info">Replies and attachments are stored locally; duplicate Message-IDs are skipped when
+        you check the mailbox again. Capture only reads — it never emails suppliers.</div>
+        HTML,
+],
+
+[
+    'id'    => 'quote-review',
+    'n'     => 10,
+    'title' => 'Reviewing a supplier quote',
+    'speech' => 'Section ten. Reviewing a quote. The assistant reads prices, line items, currency, tax, delivery, payment terms and validity from the reply, but supplier formats vary, so every extracted quote starts as a draft. Check the confidence and notes, correct any field or line item, add a manual financial capacity rating from one to five, then press save and confirm. Only confirmed quotes are compared. You can reopen a confirmed quote later, or re-read the original reply to discard edits.',
+    'html' => <<<'HTML'
+        <p><strong>What it is:</strong> the editable quote form — the human check before figures count.</p>
+
+        <ul class="plain">
+            <li><b>Draft — needs review</b> — extraction is only a suggestion; it is not used for final comparison until confirmed.</li>
+            <li>Check the <b>extraction confidence</b> and notes, then correct totals, tax, line items, delivery days,
+                payment terms and validity.</li>
+            <li>Line items use one row per line: <span class="mono">Description | Qty | Unit | Unit Price | Amount</span>.
+                Leave Amount blank to calculate Qty × Unit Price.</li>
+            <li>Give a <b>financial capacity</b> rating (1–5) from your own checks — the system does not fetch financial data.</li>
+            <li><b>Save &amp; confirm quote</b> adds it to scoring. <b>Reopen</b> for edits sends it back to draft.</li>
+        </ul>
+
+        <div class="example">
+            <strong>Example</strong>
+            A supplier writes “Total including VAT: NGN 3,332,500.00” and “Delivery: 10 working days”.<br>
+            The draft shows those figures and four line items; you check them, rate financial capacity 4, and confirm.
+        </div>
+
+        <div class="note note-info">A later reply never overwrites a confirmed quote — it stays in the reply history
+        until you choose to reopen and re-read.</div>
+        HTML,
+],
+
+[
+    'id'    => 'price-analysis',
+    'n'     => 11,
+    'title' => 'Price analysis sheet',
+    'speech' => 'Section eleven. Price analysis. For one R F Q this sheet compares every invited vendor: who replied, how fast, whether their quote is draft or confirmed, their total, line items, delivery, payment and financial rating. Each vendor gets a score from zero to one hundred weighted by your settings. The lowest price and the best evaluated score are highlighted separately, because they are not always the same vendor. Draft quotes are shown as provisional, and mixed currencies are flagged. You can print the sheet or save it as P D F, or export it to Excel.',
+    'html' => <<<'HTML'
+        <p><strong>What it is:</strong> one sheet that shows responses, compares quotes line by line, scores vendors,
+        and records the recommendation and approval.</p>
+
+        <div class="stat-grid">
+            <div class="stat"><div class="stat-num">Replied</div><div class="stat-label">who answered</div></div>
+            <div class="stat"><div class="stat-num">Awaiting</div><div class="stat-label">non-responders</div></div>
+            <div class="stat"><div class="stat-num">Confirmed</div><div class="stat-label">quotes in scoring</div></div>
+        </div>
+
+        <p><strong>How scoring works:</strong> criteria scores are 0–100 and combined using the weights in Settings
+        (defaults: Price 45, Delivery 20, Response 10, Payment 10, Financial 15). Price is relative to the lowest
+        total in the same currency; delivery to the fastest lead time; response speed to the fastest reply;
+        payment reaches 100 at 30 credit days; financial capacity is the manual rating × 20.
+        <b>Rank is by evaluated score, not price alone.</b></p>
+
+        <ul class="plain">
+            <li><b>Vendor comparison</b> — response, quote status, total, delivery, payment, validity, scores, rank and flags.</li>
+            <li><b>Line-item comparison</b> — matching item descriptions side by side, plus quote measures.</li>
+            <li><b>Mixed currencies</b> — flagged; price is scored within each currency and lowest price is withheld.</li>
+            <li><b>Print / PDF</b> and <b>Export Excel</b> — workbook tabs: Summary, Item Comparison, Line Items, Replies, Activity Log.</li>
+        </ul>
+
+        <div class="note note-info">Excel exports contain values only (no formulas), so text from supplier emails cannot
+        execute as a formula.</div>
+        HTML,
+],
+
+[
+    'id'    => 'signoff',
+    'n'     => 12,
+    'title' => 'Recommendation & approval sign-off',
+    'speech' => 'Section twelve. Sign off. The recommending officer chooses a confirmed quote, explains why, and signs by typing their full name. A different person must then approve or decline, also signing with their own name. If the recommendation is revised, the earlier approval is cleared and needs a fresh signature. This is a decision record only. Approving never awards the job and never creates a purchase order automatically.',
+    'html' => <<<'HTML'
+        <p><strong>What it is:</strong> the decision record at the bottom of the price analysis sheet.</p>
+
+        <ol class="steps">
+            <li><b>Recommend</b> — pick any confirmed quote (not only the lowest price), add a note, type the
+                recommending officer's full name, job title and signature.</li>
+            <li><b>Approve or decline</b> — a different person enters their name, title, decision, note and typed signature.</li>
+            <li>Revising the recommendation after approval clears the old approval and asks for a fresh sign-off.</li>
+        </ol>
+
+        <div class="example">
+            <strong>Signature rule</strong>
+            The typed signature must match the signer's full name (spaces and capitals are ignored).<br>
+            The approver's normalised name must differ from the recommender's.
+        </div>
+
+        <div class="note note-warn"><b>No automatic award or PO.</b> Approving records a decision only — continue with
+        the normal PO process. Defaults for names and titles live in <a href="settings.php#analysis">Settings</a>.</div>
+        HTML,
+],
+
+[
+    'id'    => 'mailbox-settings',
+    'n'     => 13,
+    'title' => 'Mailbox capture settings',
+    'speech' => 'Section thirteen. Mailbox settings. Under Settings you choose how replies are captured: manual, demo drop folder, or a real I M A P mailbox. Presets fill the server details for Gmail and Outlook. Gmail needs two step verification and an app password. Outlook and Microsoft three sixty five depend on your tenant admin enabling I M A P and basic authentication. Saving settings never contacts suppliers; testing the connection only signs in and checks the folder.',
+    'html' => <<<'HTML'
+        <p><strong>What it is:</strong> <a href="settings.php#mailbox">Settings → Mailbox capture</a>.</p>
+
+        <ul class="plain">
+            <li><b>Manual</b> — capture replies only by upload, paste, or manual entry.</li>
+            <li><b>Demo drop folder</b> — read <span class="mono">.eml</span> files from <span class="mono">storage/inbox</span>
+                (or your chosen folder). Safe default; never contacts a mailbox.</li>
+            <li><b>IMAP</b> — read unread replies from Gmail, Outlook/Microsoft 365, or a custom IMAP server.</li>
+        </ul>
+
+        <div class="grid-2">
+            <div class="example">
+                <strong>Gmail</strong>
+                Host <span class="mono">imap.gmail.com</span> · port <span class="mono">993</span> · SSL<br>
+                Turn on 2-Step Verification, create a Google <b>App Password</b>, and use it here —
+                your normal Gmail password will not work over IMAP.
+            </div>
+            <div class="example">
+                <strong>Outlook / Microsoft 365</strong>
+                Host <span class="mono">outlook.office365.com</span> · port <span class="mono">993</span> · SSL<br>
+                Your tenant admin may need to enable IMAP and app passwords; basic-auth availability depends
+                on the organisation's policy.
+            </div>
+        </div>
+
+        <p>The <b>Save &amp; test connection</b> button signs in, opens the chosen folder and reports how many unread
+        messages it sees. Nothing is sent to suppliers.</p>
+        HTML,
+],
+
+[
+    'id'    => 'database',
+    'n'     => 14,
+    'title' => 'SQLite & MySQL',
+    'speech' => 'Section fourteen. Database. By default the app stores everything in a single SQLite file inside the storage folder, so it runs with no setup for a demo. For a shared server, switch to MySQL using environment variables for host, port, database name, user and password. The same schema and tests run on both engines, and Settings shows which database is in use.',
+    'html' => <<<'HTML'
+        <p><strong>What it is:</strong> where the app keeps its data. <a href="settings.php#system">Settings → System status</a>
+        shows the active database.</p>
+
+        <ul class="plain">
+            <li><b>SQLite (default)</b> — one file at <span class="mono">storage/bgt.sqlite</span>. No server setup;
+                good for local use and demos.</li>
+            <li><b>MySQL</b> — set <span class="mono">BGT_DB_DRIVER=mysql</span> and
+                <span class="mono">BGT_DB_HOST</span>, <span class="mono">BGT_DB_PORT</span>,
+                <span class="mono">BGT_DB_NAME</span>, <span class="mono">BGT_DB_USER</span>,
+                <span class="mono">BGT_DB_PASS</span>. Tables are created automatically on first connection.</li>
+        </ul>
+
+        <div class="example">
+            <strong>Local test on both engines</strong>
+            <span class="mono">php tests/run.php</span> — SQLite<br>
+            <span class="mono">BGT_TEST_MYSQL=1 BGT_TEST_MYSQL_DB=bgt_test php tests/run.php</span> — MySQL
+            <span class="muted">(the named test database is wiped)</span>
+        </div>
+
+        <p class="muted small">Production MySQL credentials and hosting are still a deployment step; everything in the
+        app is portable between the two engines.</p>
+        HTML,
+],
+
 ];

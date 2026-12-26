@@ -8,10 +8,17 @@ $topics = require BGT_APP . '/help_content.php';
 
 /* Where each topic's "open the screen" button goes. Routing only — the words live in help_content.php. */
 $links = [
-    'overview'  => ['index.php', 'Open Overview'],
-    'new-batch' => ['batch-new.php', 'Open New batch'],
-    'batch'     => ['batch.php?id=1', 'Open the demo batch'],
-    'vendors'   => ['vendors.php', 'Open Vendors'],
+    'overview'        => ['index.php', 'Open Overview'],
+    'new-batch'       => ['batch-new.php', 'Open New batch'],
+    'batch'           => ['batch.php?id=1', 'Open the demo batch'],
+    'vendors'         => ['vendors.php', 'Open Vendors'],
+    'rfq'             => ['rfqs.php', 'Open RFQs'],
+    'reply-inbox'     => ['rfq-inbox.php', 'Open Reply inbox'],
+    'quote-review'    => ['rfq-analysis.php?id=1', 'Open demo analysis'],
+    'price-analysis'  => ['rfq-analysis.php?id=1', 'Open demo analysis'],
+    'signoff'         => ['rfq-analysis.php?id=1#signoff', 'Open sign-off'],
+    'mailbox-settings'=> ['settings.php#mailbox', 'Open mailbox settings'],
+    'database'        => ['settings.php#system', 'Open system status'],
 ];
 
 $numbered = array_values(array_filter($topics, static fn(array $t): bool => $t['n'] > 0));
@@ -86,11 +93,13 @@ page_start('Help & guide', 'help');
                 <?php endif; ?>
             </div>
 
+            <?php if (is_file(__DIR__ . '/assets/audio/' . $t['id'] . '.mp3')): ?>
             <div class="audio-block">
                 <span class="audio-label">Listen</span>
                 <audio controls preload="metadata" src="assets/audio/<?= h($t['id']) ?>.mp3"></audio>
                 <span class="audio-fail">Audio for this section is not available.</span>
             </div>
+            <?php endif; ?>
 
             <?= $t['html'] ?>
         </section>
@@ -128,6 +137,14 @@ page_start('Help & guide', 'help');
         <dt>Batch</dt><dd>One upload and delivery run.</dd>
         <dt>Manifest</dt><dd>CSV of <span class="mono">po_no, vendor_code</span> that removes guesswork.</dd>
         <dt>Delivery log</dt><dd>The permanent record of every attempt.</dd>
+        <dt>RFQ</dt><dd>Request for quotation — an invitation to selected vendors to quote for goods or services.</dd>
+        <dt>Reply inbox</dt><dd>Captured supplier replies waiting to be matched to an RFQ vendor and turned into quotes.</dd>
+        <dt>Draft quote</dt><dd>Extracted or entered figures that a person still has to check. Not scored as final.</dd>
+        <dt>Confirmed quote</dt><dd>A quote a person has checked and confirmed. Included in the price comparison.</dd>
+        <dt>Price analysis</dt><dd>The comparison sheet: responses, line items, scores, rank, recommendation and approval.</dd>
+        <dt>Typed signature</dt><dd>Signer types their full name to sign a recommendation or approval decision.</dd>
+        <dt>IMAP</dt><dd>The mail protocol used to read supplier replies from a mailbox (Gmail, Outlook, custom).</dd>
+        <dt>Drop folder</dt><dd>Local <span class="mono">.eml</span> folder used to capture replies in demo mode, without a real mailbox.</dd>
         <dt>Demo mode</dt><dd>Emails are written to a folder, not sent. Everything else is real.</dd>
     </dl>
 </section>
