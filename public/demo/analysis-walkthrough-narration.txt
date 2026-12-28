@@ -1,0 +1,23 @@
+BGT PO Desk — RFQ response and price analysis narration
+Voice: en-NG-AbeoNeural, friendly and instructional.
+
+[Opening]
+Welcome to the BGT PO Desk RFQ response and price analysis walkthrough. After invitations are sent, this is where supplier replies become editable quotes, a comparison sheet, and a signed decision — with a person checking every figure.
+
+[Set up capture]
+Start in Settings, under Mailbox capture. The demo uses a local drop folder, so no real mailbox is contacted. You can also upload a dot-e-m-l file or draw a reply manually. For a real mailbox, choose IMAP. Gmail needs an App Password; Outlook and Microsoft 365 depend on your tenant allowing IMAP and basic authentication. Saving settings only reads — it never sends to suppliers.
+
+[Capture replies]
+Open Reply inbox and press Check mailbox now. Delta Marine Services' waiting reply is captured, matched to RFQ number one, and turned into a draft quote. Matching uses the In-Reply-To header, then sender address, then the RFQ reference in the subject. Anything uncertain waits for a person to assign it, and duplicate Message-IDs are skipped.
+
+[Review quote]
+Open the Draft — needs review badge. The extractor reads line items, subtotal, VAT, total, currency, delivery, payment terms and validity, with confidence and notes. Because supplier formats vary, every quote starts as a draft. Check each field, correct any line item, add a manual financial capacity rating from one to five, then Save and confirm. Only confirmed quotes are scored, and a later reply never overwrites a confirmed quote.
+
+[Price analysis]
+Open Price analysis. The sheet shows invited vendors, who replied, who is still awaiting, and how many quotes are confirmed. Scores are weighted out of one hundred — price, delivery, response speed, payment terms and manual financial capacity. The lowest price and the best evaluated score are highlighted separately, because they are not always the same vendor. Drafts are marked provisional, mixed currencies are flagged, and matching line items sit side by side. Print for PDF, or Export Excel for a five-sheet workbook with values only.
+
+[Sign-off]
+At the bottom, choose any confirmed quote, explain why, and type the recommending officer's full name as the signature. A different person approves or declines with their own typed signature. Revising the recommendation clears the earlier approval. This is a decision record only — approving never awards the job and never creates a purchase order.
+
+[Database and close]
+The app runs on SQLite for the demo and is ready for MySQL with environment variables for host, port, database, user and password. The same tests pass on both engines; production credentials are a deployment step. That's the workflow: set up capture, check replies, review quotes, compare, sign off, and export.

@@ -66,6 +66,20 @@ page_start('Help & guide', 'help');
     </video>
 </div>
 
+<div class="card mt">
+    <div class="card-head">
+        <h2>RFQ response &amp; price analysis walkthrough</h2>
+        <span class="spacer"></span>
+        <span class="muted small">Capture replies → review quotes → score → sign off → export · captions included</span>
+    </div>
+    <video class="mt" controls preload="metadata"
+           style="width:100%;max-width:900px;border-radius:8px">
+        <source src="demo/analysis-walkthrough.mp4" type="video/mp4">
+        <track kind="subtitles" src="demo/analysis-walkthrough.vtt" srclang="en" label="English" default>
+        Your browser cannot play this video. <a href="demo/analysis-walkthrough.mp4">Download it instead</a>.
+    </video>
+</div>
+
 <div class="help-grid mt">
 
     <nav class="toc">

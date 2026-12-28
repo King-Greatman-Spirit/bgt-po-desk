@@ -1,0 +1,91 @@
+WEBVTT
+
+00:00:00.100 --> 00:00:05.212
+Welcome to the BGT PO Desk RFQ response and price analysis walkthrough.
+
+00:00:05.162 --> 00:00:14.675
+After invitations are sent, this is where supplier replies become editable quotes, a comparison sheet, and a signed decision — with a person checking every figure.
+
+00:00:14.836 --> 00:00:18.298
+Start in Settings, under Mailbox capture.
+
+00:00:18.248 --> 00:00:23.148
+The demo uses a local drop folder, so no real mailbox is contacted.
+
+00:00:23.148 --> 00:00:27.311
+You can also upload a dot-e-m-l file or draw a reply manually.
+
+00:00:27.311 --> 00:00:30.261
+For a real mailbox, choose IMAP.
+
+00:00:30.261 --> 00:00:37.998
+Gmail needs an App Password; Outlook and Microsoft 365 depend on your tenant allowing IMAP and basic authentication.
+
+00:00:37.998 --> 00:00:42.298
+Saving settings only reads — it never sends to suppliers.
+
+00:00:42.460 --> 00:00:45.885
+Open Reply inbox and press Check mailbox now.
+
+00:00:45.835 --> 00:00:52.835
+Delta Marine Services' waiting reply is captured, matched to RFQ number one, and turned into a draft quote.
+
+00:00:52.835 --> 00:00:59.222
+Matching uses the In-Reply-To header, then sender address, then the RFQ reference in the subject.
+
+00:00:59.222 --> 00:01:04.897
+Anything uncertain waits for a person to assign it, and duplicate Message-IDs are skipped.
+
+00:01:05.068 --> 00:01:08.168
+Open the Draft — needs review badge.
+
+00:01:08.118 --> 00:01:17.880
+The extractor reads line items, subtotal, VAT, total, currency, delivery, payment terms and validity, with confidence and notes.
+
+00:01:17.880 --> 00:01:22.280
+Because supplier formats vary, every quote starts as a draft.
+
+00:01:22.280 --> 00:01:29.880
+Check each field, correct any line item, add a manual financial capacity rating from one to five, then Save and confirm.
+
+00:01:29.880 --> 00:01:35.280
+Only confirmed quotes are scored, and a later reply never overwrites a confirmed quote.
+
+00:01:35.452 --> 00:01:37.777
+Open Price analysis.
+
+00:01:37.727 --> 00:01:44.102
+The sheet shows invited vendors, who replied, who is still awaiting, and how many quotes are confirmed.
+
+00:01:44.102 --> 00:01:52.202
+Scores are weighted out of one hundred — price, delivery, response speed, payment terms and manual financial capacity.
+
+00:01:52.202 --> 00:01:58.552
+The lowest price and the best evaluated score are highlighted separately, because they are not always the same vendor.
+
+00:01:58.552 --> 00:02:04.802
+Drafts are marked provisional, mixed currencies are flagged, and matching line items sit side by side.
+
+00:02:04.802 --> 00:02:09.939
+Print for PDF, or Export Excel for a five-sheet workbook with values only.
+
+00:02:10.108 --> 00:02:17.233
+At the bottom, choose any confirmed quote, explain why, and type the recommending officer's full name as the signature.
+
+00:02:17.183 --> 00:02:21.495
+A different person approves or declines with their own typed signature.
+
+00:02:21.495 --> 00:02:25.058
+Revising the recommendation clears the earlier approval.
+
+00:02:25.058 --> 00:02:31.020
+This is a decision record only — approving never awards the job and never creates a purchase order.
+
+00:02:31.180 --> 00:02:39.767
+The app runs on SQLite for the demo and is ready for MySQL with environment variables for host, port, database, user and password.
+
+00:02:39.717 --> 00:02:45.080
+The same tests pass on both engines; production credentials are a deployment step.
+
+00:02:45.080 --> 00:02:52.380
+That's the workflow: set up capture, check replies, review quotes, compare, sign off, and export.

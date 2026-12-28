@@ -91,6 +91,8 @@ Deactivating a vendor does **not** change POs already sent. Their log stays inta
 
 Demo: after `php seed.php`, open **Reply inbox → Check mailbox** to capture Delta Marine's waiting `.eml` as a draft quote, then review it on **Price analysis** for RFQ #1.
 
+Narrated video with captions: `public/demo/analysis-walkthrough.mp4` (also on **Help & guide**).
+
 ---
 
 ## The six-minute demo

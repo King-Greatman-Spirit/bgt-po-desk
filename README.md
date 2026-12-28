@@ -85,7 +85,9 @@ The same `.eml` samples live in [`samples/`](samples/) for upload tests. All nam
 | **One PO: details, document, history** |  |
 | ![PO](docs/screenshots/po.png) |  |
 
-▶ *Walkthrough video (with voice-over): `public/demo/bgt-walkthrough.mp4`*
+▶ *Walkthrough videos (with voice-over): `public/demo/bgt-walkthrough.mp4` (PO desk),
+`public/demo/rfq-walkthrough.mp4` (sending RFQs), and
+`public/demo/analysis-walkthrough.mp4` (replies, quotes, price analysis, sign-off and export).*
 
 ### The top reasons it works
 
@@ -238,9 +240,9 @@ BGT/
 │   ├── vendors-template.csv
 │   └── manifest-template.csv
 ├── samples/         fake but real PDFs (incl. a scanned one) + CSV templates
-├── public/demo/     narrated demo video (mp4), subtitles (srt), thumbnail
+├── public/demo/     narrated walkthrough videos (mp4), subtitles (vtt/srt), thumbnails
 ├── tests/run.php    dependency-free test suite
-├── tools/           make_samples.php · ocr_check.php · build_audio.php
+├── tools/           make_samples.php · ocr_check.php · build_audio.php · build_*_walkthrough.py
 ├── seed.php         reset + create the demo company
 └── README.md        this file
 ```
