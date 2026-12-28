@@ -239,6 +239,29 @@ input:focus, select:focus, textarea:focus, .rich-editor:focus {
   box-shadow: 0 0 0 3px rgba(22, 36, 110, .12);
 }
 
+.password-wrap { position: relative; display: block; }
+.password-wrap input { padding-right: 44px; }
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.password-toggle:hover { background: #eef2fb; color: var(--navy); }
+.password-toggle:focus-visible { outline: 2px solid var(--navy); outline-offset: 1px; }
+.password-toggle svg { width: 18px; height: 18px; display: block; }
+
 .editor-tools {
   display: flex;
   gap: 6px;

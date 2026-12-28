@@ -28,6 +28,24 @@ document.addEventListener('submit', (event) => {
   }
 });
 
+/* Password visibility toggle -------------------------------------- */
+
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-password-toggle]');
+  if (!button) return;
+  const input = document.getElementById(button.getAttribute('data-password-toggle'));
+  if (!input) return;
+  const visible = input.type === 'password';
+  input.type = visible ? 'text' : 'password';
+  button.setAttribute('aria-pressed', visible ? 'true' : 'false');
+  button.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+  button.setAttribute('title', visible ? 'Hide password' : 'Show password');
+  const open = button.querySelector('.eye-open');
+  const closed = button.querySelector('.eye-closed');
+  if (open) open.toggleAttribute('hidden', visible);
+  if (closed) closed.toggleAttribute('hidden', !visible);
+});
+
 /* Quote line editor: add a blank line ----------------------------- */
 
 document.addEventListener('click', (event) => {
@@ -87,7 +105,7 @@ players.forEach((audio) => {
 });
 
 /* Deep link: arriving on #overview should make that section obvious. */
-if (window.location.hash) {
+if (/^#[A-Za-z][\w-]*$/.test(window.location.hash)) {
   const target = document.querySelector(window.location.hash);
   if (target) {
     target.classList.add('flash');
