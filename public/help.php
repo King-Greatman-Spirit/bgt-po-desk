@@ -29,8 +29,9 @@ page_start('Help & guide', 'help');
 <div class="card help-hero">
     <h2>Every screen, explained — with audio</h2>
     <p class="muted">
-        Short version of each screen: what it is, what you do there, and one example.
+        Short version of every screen: what it is, what you do there, and one example.
         Press play and listen while you read, then click a number to jump to it.
+        Three narrated video walkthroughs are below — PO desk, sending RFQs, and replies &amp; price analysis.
     </p>
     <div class="chips">
         <?php foreach ($numbered as $t): ?>
@@ -89,7 +90,8 @@ page_start('Help & guide', 'help');
                 <?= $t['n'] > 0 ? '<span class="toc-n">' . (int) $t['n'] . '</span> ' : '' ?><?= h($t['title']) ?>
             </a>
         <?php endforeach; ?>
-        <a href="#walkthrough"><span class="toc-n">+</span> See it working</a>
+        <a href="#walkthrough"><span class="toc-n">+</span> PO desk: 7 clicks</a>
+        <a href="#analysis-tour"><span class="toc-n">+</span> Replies &amp; analysis: 7 clicks</a>
         <a href="#glossary"><span class="toc-n">+</span> Words used</a>
     </nav>
 
@@ -122,7 +124,7 @@ page_start('Help & guide', 'help');
 <!-- ============================================================ -->
 <section class="card topic" id="walkthrough">
     <div class="topic-head">
-        <h2>See it working — 7 clicks</h2>
+        <h2>PO desk — 7 clicks</h2>
     </div>
 
     <ol class="steps">
@@ -136,6 +138,25 @@ page_start('Help & guide', 'help');
     </ol>
 
     <p><a class="btn" href="batch.php?id=1">Start step 2 →</a></p>
+</section>
+
+<!-- ============================================================ -->
+<section class="card topic" id="analysis-tour">
+    <div class="topic-head">
+        <h2>Replies &amp; price analysis — 7 clicks</h2>
+    </div>
+
+    <ol class="steps">
+        <li><a href="settings.php#mailbox">Settings → Mailbox capture</a>: keep the safe demo drop folder, or choose IMAP for a real mailbox.</li>
+        <li><a href="rfq-inbox.php">Reply inbox → Check mailbox now</a>: Delta Marine's reply is captured, matched to RFQ #1 and drafted.</li>
+        <li>Click <b>Draft — needs review</b> to open the editable quote form.</li>
+        <li>Check the extracted figures and line items, set a manual <b>financial capacity (1–5)</b>, then <b>Save &amp; confirm quote</b>.</li>
+        <li><a href="rfq-analysis.php?id=1">Price analysis</a>: compare response counts, weighted scores, lowest price vs best score, and the line-item matrix.</li>
+        <li>Under <b>Recommendation &amp; approval sign-off</b>: recommend a confirmed quote and sign; a different person approves or declines.</li>
+        <li><b>Export Excel</b> or <b>Print / PDF</b> → the analysis sheet for the file.</li>
+    </ol>
+
+    <p><a class="btn" href="rfq-inbox.php">Start step 2 →</a></p>
 </section>
 
 <!-- ============================================================ -->

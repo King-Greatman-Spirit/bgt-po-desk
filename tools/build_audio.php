@@ -4,7 +4,9 @@ declare(strict_types=1);
 /**
  * Build the spoken version of the help guide.
  *
- *   php tools/build_audio.php
+ *   php tools/build_audio.php              # rebuild every section
+ *   php tools/build_audio.php --missing    # build only sections without audio
+ *   BGT_PYTHON=/path/to/python php tools/build_audio.php --missing
  *
  * Reads the narration from app/help_content.php (the same file the page uses),
  * synthesises one MP3 per section, and writes them to public/assets/audio/.
@@ -15,28 +17,45 @@ declare(strict_types=1);
 
 $topics = require __DIR__ . '/../app/help_content.php';
 $outDir = __DIR__ . '/../public/assets/audio';
-$voice  = $argv[1] ?? 'en-NG-AbeoNeural';
+$voice  = 'en-NG-AbeoNeural';
+$onlyMissing = false;
+
+foreach (array_slice($argv, 1) as $arg) {
+    if ($arg === '--missing') {
+        $onlyMissing = true;
+    } elseif ($arg !== '' && $arg[0] !== '-') {
+        $voice = $arg;
+    }
+}
+$python = getenv('BGT_PYTHON') ?: 'python';
 
 if (!is_dir($outDir) && !mkdir($outDir, 0775, true)) {
     fwrite(STDERR, "Could not create $outDir\n");
     exit(1);
 }
 
-echo "Voice: $voice\n\n";
+echo "Voice: $voice\nPython: $python\n\n";
 
 $ok = 0;
 $failed = 0;
+$skipped = 0;
 
 foreach ($topics as $topic) {
     $file = $outDir . '/' . $topic['id'] . '.mp3';
+    if ($onlyMissing && is_file($file) && filesize($file) > 1000) {
+        printf("  skip %-12s (already built)\n", $topic['id']);
+        $skipped++;
+        continue;
+    }
     $tmp = sys_get_temp_dir() . '/bgt-tts-' . $topic['id'] . '.txt';
 
     file_put_contents($tmp, $topic['speech']);
 
-    $cmd = 'python -m edge_tts --voice ' . escapeshellarg($voice)
+    $cmd = escapeshellarg($python) . ' -m edge_tts --voice ' . escapeshellarg($voice)
         . ' --file ' . escapeshellarg($tmp)
         . ' --write-media ' . escapeshellarg($file) . ' 2>&1';
 
+    $output = [];
     exec($cmd, $output, $code);
 
     if ($code === 0 && is_file($file) && filesize($file) > 1000) {
@@ -52,8 +71,7 @@ foreach ($topics as $topic) {
     }
 
     @unlink($tmp);
-    $output = [];
 }
 
-echo "\n$ok built, $failed failed.\n";
+echo "\n$ok built, $skipped skipped, $failed failed.\n";
 exit($failed > 0 ? 1 : 0);

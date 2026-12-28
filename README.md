@@ -255,6 +255,8 @@ The app explains itself. Click **Help & guide** in the sidebar — every screen 
 
 **What it is → what you do there → a worked example.**
 
+Every numbered topic has a **spoken audio guide** (press *Listen*) and there are **three narrated, captioned video walkthroughs**: PO desk, sending RFQs, and RFQ replies & price analysis. Two “7 clicks” quick tours walk through both demo flows.
+
 Every screen also has a **“What is this? →”** link in its top-right corner that jumps to that exact section.
 
 ---
